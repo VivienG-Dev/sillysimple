@@ -4,7 +4,7 @@ import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
 import { improveRequest, IMPROVE_REPLY_TOKENS, IMPROVE_TEMPERATURE, isTipId } from '@core/cards/reviewCard'
 import { changeRequest, CHANGE_REPLY_TOKENS, CHANGE_TEMPERATURE } from '@core/cards/changeCard'
 import { withoutComments } from '@core/prompt/comments'
-import { CARD_TEMPERATURE, cardReplyTokens, cardRequest, formatOf, storyOf } from '@core/cards/writeCard'
+import { CARD_TEMPERATURE, cardReplyTokens, cardRequest, formatOf, isRichIdea, storyOf } from '@core/cards/writeCard'
 import { cleanMoods, describeMoods } from '@core/cards/moods'
 import { isAbort } from '@core/engine/errors'
 import { cleanModelName } from '@core/engine/models'
@@ -1314,9 +1314,9 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     if (request.formatOf && !example) return { status: 'error', text: '', error: 'The card to take the format from is not there any more.' }
     return writeCard(event, request.requestId, {
       messages: cardRequest(idea, tastes, moods, source ? storyOf(source) : undefined, example ? formatOf(example) : undefined, greetings),
-      maxTokens: cardReplyTokens(greetings),
+      maxTokens: cardReplyTokens(greetings, idea),
       temperature: CARD_TEMPERATURE,
-      what: [idea.trim() ? 'whole card' : 'whole card, no idea given', source && 'in another character\'s story', example && 'in another card\'s format', greetings && `${greetings} openings`, tastes && 'with tastes', moods.length > 0 && `moods: ${describeMoods(moods)}`]
+      what: [idea.trim() ? 'whole card' : 'whole card, no idea given', source && 'in another character\'s story', example && 'in another card\'s format', greetings && `${greetings} openings`, isRichIdea(idea) && 'detailed idea', tastes && 'with tastes', moods.length > 0 && `moods: ${describeMoods(moods)}`]
         .filter(Boolean)
         .join(', '),
     })

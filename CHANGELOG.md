@@ -36,6 +36,11 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### Better
 
+- **Detailed ideas make detailed characters.** *Describe your character* used to write the
+  same short card whatever the idea, so the start of a story written there lost most of its
+  details. Every detail of the idea now goes into the card, and an idea of some sixty words
+  or more (or one that asks for detail) gets a fuller card: a longer description and past,
+  more traits and lorebook notes, longer openings.
 - **A better way to add a character to a chat.** *Add a character* used to open a bare list
   of names. It now opens a panel with each character's picture and the start of who they
   are, a search field when the list is long, and the places left in the chat. Arrow keys

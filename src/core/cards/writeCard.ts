@@ -50,6 +50,8 @@ Write everything in the language of the user's idea. Keep the headings below exa
 
 The person who will chat with the character is written {{user}}: never give them a name, a look or a past. In the example dialogue, the character's own lines start with {{char}}.
 
+Everything the idea gives goes into the card: every name, fact, look, relationship, event and turn of the story, in its own words where they are precise. Never drop, merge or flatten a detail of the idea to fit a length below: the lengths are a floor for a short idea, not a ceiling for a rich one. When the idea asks for more detail or length somewhere, give it there.
+
 Answer with these sections, each heading on its own line, in this order, and nothing before the first one or after the last one:
 
 ### NAME
@@ -142,7 +144,7 @@ export function cardRequest(
   const text = idea.trim().slice(0, MAX_IDEA_LENGTH)
   const asked = text ? `The idea: ${text}` : story ? noIdeaIn(story.name) : NO_IDEA
   return [
-    { role: 'system', content: withGreetings(format ? instructionsLike(format) : INSTRUCTIONS, greetings) },
+    { role: 'system', content: withGreetings(format ? instructionsLike(format) : richer(INSTRUCTIONS, isRichIdea(idea)), greetings) },
     {
       role: 'user',
       content: [format && formatSection(format), story && storySection(story), asked, moodsSection(moods), about, greetingsSection(greetings)]
@@ -546,8 +548,46 @@ function withGreetings(instructions: string, greetings?: number): string {
   return `${instructions.slice(0, start)}${[...others, end].join('\n\n')}`
 }
 
-/** Room for the answer: a full card, and some two hundred tokens more for each opening past the second. */
-export function cardReplyTokens(greetings?: number): number {
+/**
+ * Room for the answer: a full card, some three hundred tokens more for each opening past
+ * the second, and more again for a detailed idea, whose card is longer in every part.
+ */
+export function cardReplyTokens(greetings?: number, idea = ''): number {
   const count = greetings === undefined ? 2 : Math.min(MAX_GREETINGS, Math.max(1, greetings))
-  return CARD_REPLY_TOKENS + Math.max(0, count - 2) * 300
+  const rich = isRichIdea(idea)
+  return CARD_REPLY_TOKENS + Math.max(0, count - 2) * (rich ? 450 : 300) + (rich ? 2000 : 0)
+}
+
+// --- A detailed idea ---------------------------------------------------------------
+// The lengths in INSTRUCTIONS suit an idea of a line or two. When the user writes the
+// start of a story, with people, places and what happened, those lengths squeeze it:
+// details fall out. A detailed idea gets a fuller card instead: a longer description and
+// past, more traits and lorebook notes, longer openings.
+
+/** From this many words, or when the idea asks for detail, the card is written fuller. */
+const RICH_IDEA_WORDS = 60
+const ASKS_FOR_DETAIL = /(detail|détail|in[ -]depth|elaborate|élabor|en profondeur)/i
+
+/** Whether `idea` is detailed enough, or asks for detail, to be given a fuller card. */
+export function isRichIdea(idea: string): boolean {
+  const text = idea.trim()
+  if (!text) return false
+  const words = text.split(/\s+/).filter(Boolean).length + (text.match(/[぀-ヿ㐀-鿿가-힯]/g)?.length ?? 0) * 0.6
+  return words >= RICH_IDEA_WORDS || ASKS_FOR_DETAIL.test(text)
+}
+
+/** The instructions with the fuller lengths, for a detailed idea. As they are otherwise. */
+function richer(instructions: string, rich: boolean): string {
+  if (!rich) return instructions
+  const swaps: [string, string][] = [
+    ['220 to 320 words, in the third person', '450 to 700 words, in the third person'],
+    ['then three or four features, one per line', 'then four to six features, one per line'],
+    ['- Past: three or four sentences on where they come from and what shaped them, ending on what is still unresolved.', '- Past: a full paragraph or two that tells the story the idea gives, in order and with its details, ending on what is still unresolved.'],
+    ['Five to seven traits, one per line.', 'Seven to nine traits, one per line.'],
+    ['Two short exchanges that show', 'Three exchanges that show'],
+    ['Three to five notes on what belongs', 'Five or six notes on what belongs'],
+    ['The note, one or two sentences in the third person.', 'The note, two to four sentences in the third person.'],
+    ["The character's opening message, 80 to 150 words,", "The character's opening message, 200 to 350 words, starting where the idea's story starts,"],
+  ]
+  return swaps.reduce((text, [from, to]) => text.replace(from, to), instructions)
 }

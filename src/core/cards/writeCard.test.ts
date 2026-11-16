@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardReplyTokens, cardRequest, CARD_REPLY_TOKENS, formatOf, isGreeting, readWrittenCard, storyOf } from './writeCard'
+import { cardReplyTokens, cardRequest, CARD_REPLY_TOKENS, formatOf, isRichIdea, isGreeting, readWrittenCard, storyOf } from './writeCard'
 
 const ANSWER = `### NAME
 Mara Venn
@@ -413,5 +413,29 @@ describe('how many openings', () => {
   it('asks for the first message only with one, and keeps within five', () => {
     expect(cardRequest('x', undefined, [], undefined, undefined, 1)[1]?.content).toContain('first message only')
     expect(cardRequest('x', undefined, [], undefined, undefined, 9)[1]?.content).toContain('exactly 5')
+  })
+})
+
+describe('a detailed idea', () => {
+  const story = 'word '.repeat(70).trim()
+
+  it('is told apart from a short one, or by asking for detail', () => {
+    expect(isRichIdea('a lighthouse keeper')).toBe(false)
+    expect(isRichIdea(story)).toBe(true)
+    expect(isRichIdea('a lighthouse keeper, with lots of details please')).toBe(true)
+  })
+
+  it('gets the fuller lengths and more room, a short one the usual', () => {
+    const rich = cardRequest(story)[0]?.content ?? ''
+    expect(rich).toContain('450 to 700 words')
+    expect(rich).toContain('200 to 350 words')
+    expect(rich).toContain('Five or six notes')
+    expect(rich).not.toContain('220 to 320 words')
+    expect(cardRequest('a lighthouse keeper')[0]?.content).toContain('220 to 320 words')
+    expect(cardReplyTokens(undefined, story)).toBeGreaterThan(cardReplyTokens(undefined, 'a pirate'))
+  })
+
+  it('always says that no detail of the idea is dropped', () => {
+    expect(cardRequest('a pirate')[0]?.content).toContain('Never drop, merge or flatten a detail of the idea')
   })
 })
