@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Plus, Sparkles, Trash2, X } from '@lucide/vue'
+import { readableScenario } from '@core/cards/scenarioText'
 import { applyMacros } from '@core/prompt/macros'
 import { detectMood, type Mood } from '@core/mood/detectMood'
 import { seededRandom, waitingLines } from '@core/mood/waiting'
@@ -29,9 +30,17 @@ onMounted(() => {
 /** Null when the library is empty: the screen then invites to import a card. */
 const character = computed(() => charactersStore.active)
 
+/** A long scenario shows its first lines; the rest opens on demand, and closes again with another chat. */
+const scenarioOpen = ref(false)
+const scenarioIsLong = computed(() => scenario.value.length > 260 || scenario.value.includes('\n'))
+watch(
+  () => chatStore.activeChatId,
+  () => (scenarioOpen.value = false),
+)
+
 const scenario = computed(() =>
   character.value
-    ? applyMacros(character.value.scenario, { char: character.value.name, user: settingsStore.persona.name })
+    ? applyMacros(readableScenario(character.value.scenario), { char: character.value.name, user: settingsStore.persona.name })
     : '',
 )
 
@@ -280,7 +289,14 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
       <section ref="scroller" class="messages">
         <!-- :key resets the list (and its entrance animations) when the chat changes -->
         <div :key="chatStore.activeChatId ?? character.id" class="column">
-          <p v-if="scenario" class="scenario"><span>Scenario · {{ scenario }}</span></p>
+          <!-- Where the story starts: a short note above the first message. A long one opens on demand. -->
+          <aside v-if="scenario" class="scenario" :class="{ open: scenarioOpen }">
+            <span class="scenario-label">The scene</span>
+            <p class="scenario-text">{{ scenario }}</p>
+            <button v-if="scenarioIsLong" type="button" class="scenario-more" @click="scenarioOpen = !scenarioOpen">
+              {{ scenarioOpen ? 'Show less' : 'Show all' }}
+            </button>
+          </aside>
 
           <ChatMessage
             v-for="row in rows"
@@ -419,9 +435,10 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
 .chat.with-backdrop .header {
   background: var(--bar-bg);
 }
-.chat.with-backdrop .scenario span {
+.chat.with-backdrop .scenario {
   background: var(--message-bg);
-  color: var(--text-faint);
+  border: none;
+  border-radius: var(--radius-lg);
 }
 
 .header {
@@ -479,16 +496,51 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
 
 .scenario {
   display: flex;
-  justify-content: center;
-  margin-bottom: 8px;
-}
-.scenario span {
-  padding: 3px 10px;
-  border: 1px solid var(--border);
-  border-radius: var(--radius-pill);
-  font-size: 11px;
-  color: var(--text-ghost);
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  max-width: 560px;
+  margin: 0 auto 14px;
+  padding: 12px 18px 10px;
+  border-top: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
   text-align: center;
+}
+.scenario-label {
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+.scenario-text {
+  margin: 0;
+  font-family: var(--font-prose);
+  font-size: 13px;
+  font-style: italic;
+  line-height: 1.55;
+  color: var(--text-dim);
+  white-space: pre-line;
+  /* Three lines until opened. */
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.scenario.open .scenario-text {
+  display: block;
+}
+.scenario-more {
+  padding: 0;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--text-faint);
+  background: none;
+  border: none;
+}
+.scenario-more:hover {
+  color: var(--text);
+  text-decoration: underline;
 }
 
 .no-greeting {

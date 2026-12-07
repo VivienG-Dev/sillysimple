@@ -36,6 +36,10 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### Better
 
+- **A tidier scene at the top of the chat.** The card's scenario was shown as written, in a
+  small pill: raw JSON, brackets and quotes included for some cards. It is now shown as a
+  short note headed *The scene*, in plain sentences, with *Show all* for a long one. The
+  model still reads the scenario as the card writes it.
 - **Detailed ideas make detailed characters.** *Describe your character* used to write the
   same short card whatever the idea, so the start of a story written there lost most of its
   details. Every detail of the idea now goes into the card, and an idea of some sixty words

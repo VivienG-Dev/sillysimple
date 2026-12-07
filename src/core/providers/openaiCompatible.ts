@@ -57,7 +57,11 @@ export async function* streamChat(input: StreamChatInput): AsyncGenerator<Stream
   // "Bad request": the server does not accept one of the options. Take the hint and ask again.
   for (let attempt = 0; response.status === 400 || response.status === 422; attempt++) {
     const refusal = await readHttpError(response)
+    const before = Object.keys(body)
     if (attempt === MAX_ADAPTATIONS || !adaptAfterRefusal(body, refusal, input.provider)) throw refusal
+    // Said in the terminal: an option dropped here (the temperature, say) changes the replies.
+    const dropped = before.filter((key) => !(key in body))
+    console.warn(`[chat] ${input.model} refused a request (${refusal.message.slice(0, 120)}); sent again${dropped.length ? ` without ${dropped.join(', ')}` : ', adapted'}`)
     response = await send()
   }
 
