@@ -104,7 +104,12 @@ html[data-platform='win32'] {
 .drag button,
 .drag a,
 .drag input,
+.drag select,
 .drag [role='tablist'],
+/* The system takes the clicks of a drag area even where something is shown over it: a page
+   opened above the screen's header (the character editor) must take its own area back. */
+dialog,
+[role='dialog'],
 .no-drag {
   -webkit-app-region: no-drag;
 }
