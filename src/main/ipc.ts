@@ -1,6 +1,7 @@
 import { copyFile, rename, rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { PACK_EXTENSION, sceneRequest } from '@core/packs/pack'
 import { improveRequest, IMPROVE_REPLY_TOKENS, IMPROVE_TEMPERATURE, isTipId } from '@core/cards/reviewCard'
 import { changeRequest, CHANGE_REPLY_TOKENS, CHANGE_TEMPERATURE } from '@core/cards/changeCard'
 import { withoutComments } from '@core/prompt/comments'
@@ -27,7 +28,9 @@ import {
   type TranscriptLine,
 } from '@core/prompt/memory'
 import { isDirection, pickEvents } from '@core/prompt/direction'
-import { countWords, isRewrite, rewriteMaxTokens } from '@core/prompt/rewrite'
+import { withWorld } from '@core/prompt/lorebook'
+import { cleanProblems, lengthWith, withProblem } from '@core/prompt/problems'
+import { countWords, isRewrite, lengthKind, rewriteMaxTokens } from '@core/prompt/rewrite'
 import {
   addTastes,
   dueForNotice,
@@ -105,7 +108,12 @@ import {
   type VoiceSettings,
   type VoiceStatus,
   type WriteCharacterOutcome,
+  type World,
+  type WorldDraft,
   type WriteCharacterRequest,
+  type PackDraft,
+  type StoryPack,
+  type WriteSceneRequest,
 } from '@shared/types'
 import {
   adoptCard,
@@ -119,15 +127,19 @@ import {
   portraitFile,
   setFavorite,
   setVoice,
+  setWorld,
+  sharedCard,
   updateCharacter,
 } from './characters'
+import { addPack, forgetCharacter, getPack, listPacks, openPack, packNotes, packPicture, rememberSceneChat, removePack, savePack, sceneChat, writePackFile } from './packs'
+import { getWorld, listWorlds, worldPath, writeWorld } from './worlds'
 import type { SwappableDatabase } from './chatDatabase'
 import type { Engine } from './engine'
 import type { KeyStore } from './keyStore'
 import { createLoreByMeaning } from './loreByMeaning'
 import { createRecall } from './recall'
 import type { SenseService } from './sense'
-import { colorOfPicture } from './pictureColor'
+import { colorOfBytes, colorOfPicture } from './pictureColor'
 import { listScenarios, scenarioFile } from './scenarios'
 import { listAuthors } from './authors'
 import { forgetSettings, getSettings, updateSettings } from './settings'
@@ -506,8 +518,111 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     }
     const chosen = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
     if (chosen.canceled || !chosen.filePath) return false
-    await copyFile(file, chosen.filePath)
+    // In a world, the card leaves with its notes: they would be missing everywhere else.
+    const world = await getWorld(character.worldId)
+    if (world?.entries.length) await writeFile(chosen.filePath, await sharedCard(character.id, world.entries))
+    else await copyFile(file, chosen.filePath)
     return true
+  })
+
+  // --- Worlds: notes several characters share --------------------------------------
+
+  ipcMain.handle(IPC.worldsList, () => listWorlds())
+
+  ipcMain.handle(IPC.worldsSave, async (_event, draft: WorldDraft): Promise<World> => {
+    const world = await writeWorld(draft.id, String(draft.name), draft.entries)
+    const members = new Set(draft.members)
+    for (const character of await listCharacters()) {
+      if (members.has(character.id) && character.worldId !== world.id) await setWorld(character.id, world.id)
+      if (!members.has(character.id) && character.worldId === world.id) await setWorld(character.id, null)
+    }
+    return world
+  })
+
+  ipcMain.handle(IPC.worldsRemove, async (_event, id: string): Promise<void> => {
+    const file = await worldPath(String(id))
+    if (file) await shell.trashItem(file) // Like a character: it can still be recovered.
+    for (const character of await listCharacters()) if (character.worldId === id) await setWorld(character.id, null)
+  })
+
+  // --- Story packs -----------------------------------------------------------------
+
+  /** Which scenes the user has written in: those can be gone back to. */
+  async function withStarted(pack: StoryPack): Promise<StoryPack> {
+    const scenes = await Promise.all(
+      pack.scenes.map(async (scene) => {
+        const chat = db.getChat((await sceneChat(pack.id, scene.id)) ?? '')
+        return { ...scene, started: (chat?.messageCount ?? 0) > 1 }
+      }),
+    )
+    return { ...pack, scenes }
+  }
+
+  ipcMain.handle(IPC.packsList, async () => Promise.all((await listPacks()).map(withStarted)))
+  ipcMain.handle(IPC.packsOpen, async (_event, path: string) => withStarted(await openPack(String(path))))
+  ipcMain.handle(IPC.packsAdd, async (_event, id: string, keys: string[]) => withStarted(await addPack(String(id), keys.map(String))))
+  ipcMain.handle(IPC.packsSave, async (_event, draft: PackDraft, cover?: Uint8Array | null) => withStarted(await savePack(draft, cover)))
+
+  ipcMain.handle(IPC.packsShare, async (event, id: string): Promise<boolean> => {
+    const pack = await getPack(String(id))
+    if (!pack) throw new Error('This pack is not in your library any more.')
+    const name = pack.name.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Story pack'
+    const window = BrowserWindow.fromWebContents(event.sender)
+    const options = {
+      title: `Share ${pack.name}`,
+      defaultPath: join(app.getPath('downloads'), `${name}.${PACK_EXTENSION}`),
+      filters: [{ name: 'Story pack', extensions: [PACK_EXTENSION] }],
+    }
+    const chosen = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
+    if (chosen.canceled || !chosen.filePath) return false
+    await writePackFile(pack.id, chosen.filePath)
+    return true
+  })
+
+  ipcMain.handle(IPC.packsRemove, async (_event, id: string, withCharacters: boolean): Promise<void> => {
+    const pack = await getPack(String(id))
+    // Only those the pack brought: a pack made here is made of the user's own characters.
+    if (withCharacters === true && pack && !pack.own) for (const { characterId } of pack.members) if (characterId) await deleteCharacter(characterId)
+    await removePack(String(id))
+  })
+
+  ipcMain.handle(IPC.packsPlay, async (_event, id: string, sceneId: string, fresh?: boolean): Promise<{ characterId: string; chatId: string }> => {
+    const pack = await getPack(String(id))
+    const scene = pack?.scenes.find((item) => item.id === sceneId)
+    if (!pack || !scene) throw new Error('This scene is not in the pack any more.')
+
+    const last = fresh === true ? null : db.getChat((await sceneChat(pack.id, scene.id)) ?? '')
+    if (last) return { characterId: last.characterId, chatId: last.id }
+
+    const cast = await Promise.all(scene.members.map((key) => getCharacter(pack.members.find((member) => member.key === key)?.characterId ?? '')))
+    const [first, ...others] = cast.filter((character) => character !== null)
+    if (!first || others.length !== scene.members.length - 1) throw new Error('Someone in this scene is not in your library.')
+
+    const persona = activePersona(await getSettings())
+    const content = applyMacros(scene.text, { char: first.name, user: persona.name, persona: persona.description })
+    const chat = db.createChat(first.id, { id: crypto.randomUUID(), role: 'assistant', content, createdAt: Date.now(), author: first.name, characterId: first.id }, [], { ownScene: true, packId: pack.id })
+    if (others.length > 0) db.setScene(chat.id, others.map((character) => ({ characterId: character.id, quiet: false })), 'round', false)
+    await rememberSceneChat(pack.id, scene.id, chat.id)
+    return { characterId: first.id, chatId: chat.id }
+  })
+
+  ipcMain.handle(IPC.packsPlayAlone, async (_event, id: string, key: string): Promise<{ characterId: string; chatId: string }> => {
+    const pack = await getPack(String(id))
+    const characterId = pack?.members.find((member) => member.key === key)?.characterId
+    if (!pack || !characterId) throw new Error('This character is not in your library any more.')
+    // With notes of its own, the pack is told in a chat of its own. Otherwise they are the
+    // same here as anywhere, and any chat with them alone will do, unless it is another pack's.
+    const special = pack.notes.length > 0
+    const last = db
+      .listChats(characterId)
+      .find((chat) => chat.members.length === 1 && !chat.ownScene && (chat.packId === pack.id || (!special && !chat.packId)))
+    const chat = last ?? (await openNewChat(characterId, special ? pack.id : undefined)).chat
+    return { characterId, chatId: chat.id }
+  })
+
+  ipcMain.handle(IPC.packsColor, async (_event, id: string, key: string) => {
+    const picture = await packPicture(String(id), String(key))
+    return picture ? colorOfBytes(`pack:${id}:${key}:${picture.length}`, picture) : null
   })
 
   ipcMain.handle(IPC.charactersColor, async (_event, id: string) => {
@@ -525,7 +640,9 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     if (process.platform === 'win32') window.setTitleBarOverlay({ color: colors.bar, symbolColor: colors.symbols })
   })
 
-  ipcMain.handle(IPC.charactersDelete, async (_event, id: string): Promise<void> => {
+  ipcMain.handle(IPC.charactersDelete, (_event, id: string) => deleteCharacter(String(id)))
+
+  async function deleteCharacter(id: string): Promise<void> {
     const file = await cardFile(id)
     if (!file) throw new Error('This character no longer exists.')
 
@@ -534,7 +651,8 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     await shell.trashItem(file)
     db.deleteChatsOf(id)
     db.removeGuest(id) // And it leaves the chats of other characters it had been added to.
-  })
+    await forgetCharacter(id) // And the packs it was in.
+  }
 
   // --- Chats and messages ------------------------------------------------------
 
@@ -556,14 +674,16 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     return { texts, greeting, alternatives }
   }
 
-  ipcMain.handle(IPC.chatsCreate, async (_event, characterId: string): Promise<OpenedChat> => {
+  ipcMain.handle(IPC.chatsCreate, (_event, characterId: string, packId?: string) => openNewChat(characterId, packId))
+
+  async function openNewChat(characterId: string, packId?: string): Promise<OpenedChat> {
     const character = await getCharacter(characterId)
     if (!character) throw new Error('This character no longer exists.')
 
     const { greeting, alternatives } = openingOf(character, activePersona(await getSettings()))
-    const chat = db.createChat(characterId, greeting, alternatives)
+    const chat = db.createChat(characterId, greeting, alternatives, packId ? { packId } : {})
     return { chat, messages: db.getMessages(chat.id) }
-  })
+  }
 
   ipcMain.handle(IPC.chatsDelete, (_event, chatId: string) => db.deleteChat(chatId))
 
@@ -621,6 +741,13 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     const outfit = cleanNote(typed, OUTFIT_MAX_LENGTH)
     const who = String(characterId)
     const saved = db.setOutfit(chatId, who, { now: outfit, before: outfit, messageId: db.outfitOf(chatId, who)?.messageId ?? null })
+    if (!saved) throw new Error('This chat no longer exists.')
+    return saved
+  })
+
+  // The user no longer wants the replies of a chat to be reminded of something they found wrong.
+  ipcMain.handle(IPC.chatsSetProblems, (_event, chatId: string, problems: unknown): ChatSummary => {
+    const saved = db.setProblems(chatId, cleanProblems(problems))
     if (!saved) throw new Error('This chat no longer exists.')
     return saved
   })
@@ -860,7 +987,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     stopNoticing() // The reply comes first: the model is not kept busy reading in the background.
 
     const settings = await getSettings()
-    const { connection, generation, adapt } = settings
+    const { connection, adapt } = settings
     const persona = activePersona(settings)
 
     // Save what the user wrote first, so it is never lost if generation fails.
@@ -900,8 +1027,11 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     if (!chat.members.some((member) => member.characterId === speakerId)) {
       return fail('This character is not part of this chat.')
     }
-    const character = await getCharacter(speakerId)
-    if (!character) return fail("This character's card file is missing from the characters folder.")
+    const card = await getCharacter(speakerId)
+    if (!card) return fail("This character's card file is missing from the characters folder.")
+    // What their world knows, they know.
+    // And what the story pack the chat comes from says, here only.
+    const character = withWorld(withWorld(card, await getWorld(card.worldId)), await packNotes(chat.packId))
 
     // A stage direction ("something happens", …) goes with a new reply. Another version
     // of a reply follows the direction the reply was written under.
@@ -914,8 +1044,13 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     // A rewrite of the version on screen (shorter, longer, more feeling…), rather than a
     // version written from nothing. It may need more room than the setting gives.
     const rewrite = swipedMessage && isRewrite(request.rewrite) ? { ...request.rewrite, shown: swipedMessage.content } : undefined
+    // "Something's off": what is wrong now joins what the chat keeps to. A reply found too
+    // short or too long changes the length of the replies of this chat, from this one on.
+    const found = rewrite?.kind === 'fix' ? rewrite.problem : undefined
+    const problems = found ? withProblem(chat.problems ?? [], found) : (chat.problems ?? [])
+    const generation = { ...settings.generation, maxTokens: lengthWith(problems, settings.generation.maxTokens) }
     const replyLimit = rewrite
-      ? { ...generation, maxTokens: rewriteMaxTokens(rewrite.kind, countWords(rewrite.shown), generation.maxTokens) }
+      ? { ...generation, maxTokens: rewriteMaxTokens(lengthKind(rewrite), countWords(rewrite.shown), generation.maxTokens) }
       : generation
 
     const others: Character[] = []
@@ -974,7 +1109,8 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     const fitWith = (memory: ChatMemory, recalled?: Recalled[]) =>
       fitToContext(
         buildMessages({
-          character,
+          // A scene of a story pack is where such a chat starts, not the card's own scenario.
+          character: chat.ownScene ? { ...character, scenario: '' } : character,
           persona,
           systemPrompt: generation.systemPrompt,
           // A reply without a character on record was written by the chat's own.
@@ -998,6 +1134,8 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
           outfit: toldOutfit,
           loreByMeaning: loreCalled,
           recalled,
+          // What is being put right is said by the rewrite itself: once is enough.
+          problems: problems.filter((problem) => problem !== found),
         }),
         { contextSize, replyTokens: replyTokens(replyLimit) },
       )
@@ -1149,6 +1287,8 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
 
       if (swipedMessage) {
         message = db.addSwipe(swipedMessage.id, { content, createdAt, meta, ...(cut && { cut }) })
+        // Kept once there is a new version to show for it: not when the model never answered.
+        if (found && status === 'done') db.setProblems(chat.id, problems)
       } else {
         message = {
           id: request.replyId,
@@ -1173,6 +1313,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
         (generation.autoContext ? (detected ? ` (server says ${detected})` : ' (server does not say)') : ' (set by hand)') +
         (memory.count ? ` (memory: ${memory.count} messages${foldedCount ? `, ${foldedCount} just summed up` : ''})` : '') +
         (fit.droppedCount ? ` (${fit.droppedCount} oldest messages left out)` : '') +
+        (problems.length ? ` (keeps to: ${problems.join(', ')})` : '') +
         (generation.keepPlace ? ` (told: place ${toldPlace ? `"${toldPlace}"` : 'as it is'}${toldOutfit ? `, wearing "${toldOutfit}"` : ''})` : '') +
         (error ? ` | ${error}` : ''),
     )
@@ -1306,7 +1447,8 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     const moods = cleanMoods(request.moods)
     const idea = typeof request.idea === 'string' ? request.idea : ''
     // "Part of someone's story": read from the card file, never taken from the page.
-    const source = typeof request.storyOf === 'string' && request.storyOf ? await getCharacter(request.storyOf) : null
+    const teller = typeof request.storyOf === 'string' && request.storyOf ? await getCharacter(request.storyOf) : null
+    const source = teller && withWorld(teller, await getWorld(teller.worldId))
     if (request.storyOf && !source) return { status: 'error', text: '', error: 'The character this one was to be based on is not there any more.' }
     const greetings = typeof request.greetings === 'number' && Number.isInteger(request.greetings) ? request.greetings : undefined
     // "Written like…": the layout of another card the user has, also read from its file.
@@ -1344,6 +1486,24 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
       maxTokens: IMPROVE_REPLY_TOKENS,
       temperature: IMPROVE_TEMPERATURE,
       what: request.tip,
+    })
+  })
+
+  // A scene of a story pack: the first message, told by the first character in it.
+  ipcMain.handle(IPC.packsWriteScene, async (event, request: WriteSceneRequest): Promise<WriteCharacterOutcome> => {
+    const characters = (await Promise.all(request.members.map((id) => getCharacter(String(id))))).filter((character) => character !== null)
+    if (characters.length === 0) return { status: 'error', text: '', error: 'Choose who is in the scene first.' }
+    const world = await getWorld(characters.find((character) => character.worldId)?.worldId)
+    return writeCard(event, request.requestId, {
+      messages: sceneRequest({
+        title: String(request.title),
+        characters,
+        notes: [...request.notes.map(String), ...(world?.entries ?? []).filter((entry) => entry.enabled).map((entry) => entry.content)],
+        others: request.others.map(String),
+      }),
+      maxTokens: IMPROVE_REPLY_TOKENS,
+      temperature: IMPROVE_TEMPERATURE,
+      what: 'scene',
     })
   })
 

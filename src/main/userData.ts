@@ -7,6 +7,8 @@ import { createZip, openZip } from './zip'
 // Everything the user owns is in the app's data folder:
 //
 //   characters/     the card files, one per character
+//   worlds/         the worlds characters share, one file each
+//   packs/          the story packs of the library (see packs.ts)
 //   chats.db        every chat (SQLite; "chats.db-wal" and "chats.db-shm" are its journal)
 //   settings.json   settings and personas
 //   keys.json       API keys of online services, encrypted for this computer only
@@ -19,6 +21,8 @@ import { createZip, openZip } from './zip'
 // Nothing here knows about Electron, so all of it can be tested with plain folders.
 
 const CHARACTERS = 'characters'
+const WORLDS = 'worlds'
+const PACKS = 'packs'
 const CHATS = 'chats.db'
 const SETTINGS = 'settings.json'
 const KEYS = 'keys.json'
@@ -27,7 +31,7 @@ const MANIFEST = 'backup.json'
 export const BACKGROUND = 'background.webp'
 export const MAX_BACKGROUND_BYTES = 20 * 1024 * 1024
 /** What a backup replaces when it is restored. */
-const RESTORED = [CHARACTERS, CHATS, SETTINGS, BACKGROUND]
+const RESTORED = [CHARACTERS, WORLDS, PACKS, CHATS, SETTINGS, BACKGROUND]
 
 /** True for the bytes of a WebP picture: the only thing accepted as a background. */
 export function isWebp(bytes: Uint8Array): boolean {
@@ -63,6 +67,21 @@ function isCardName(name: string): boolean {
   return !name.startsWith('.') && !/[\\/]/.test(name) && CARD_EXTENSIONS.includes(extname(name).toLowerCase())
 }
 
+/** The files of the worlds folder. There is none until a world is made. */
+async function worldFiles(folder: string): Promise<string[]> {
+  return (await cardFiles(join(folder, WORLDS))).filter(isWorldName)
+}
+
+/** The files of the packs folder. There is none until a pack is kept. */
+async function packFiles(folder: string): Promise<string[]> {
+  const entries = await readdir(join(folder, PACKS), { withFileTypes: true }).catch(() => [])
+  return entries.filter((entry) => entry.isFile() && isPackName(entry.name)).map((entry) => entry.name)
+}
+
+const isPackName = (name: string): boolean => /^[a-z0-9-]{8,64}\.(json|png|storypack)$/i.test(name)
+
+const isWorldName = (name: string): boolean => isCardName(name) && extname(name).toLowerCase() === '.json'
+
 export async function countCharacters(folder: string): Promise<number> {
   return (await cardFiles(join(folder, CHARACTERS))).length
 }
@@ -71,7 +90,10 @@ export async function countCharacters(folder: string): Promise<number> {
 export async function measureData(folder: string): Promise<number> {
   const sizeOf = (file: string): Promise<number> => stat(file).then((info) => info.size, () => 0)
   const cards = await cardFiles(join(folder, CHARACTERS))
+  const worlds = await worldFiles(folder)
   const sizes = await Promise.all([
+    ...worlds.map((name) => sizeOf(join(folder, WORLDS, name))),
+    ...(await packFiles(folder)).map((name) => sizeOf(join(folder, PACKS, name))),
     ...cards.map((name) => sizeOf(join(folder, CHARACTERS, name))),
     ...[CHATS, `${CHATS}-wal`, SETTINGS, KEYS, BACKGROUND].map((name) => sizeOf(join(folder, name))),
   ])
@@ -115,6 +137,13 @@ export async function writeBackup(
       await zip.add(CHATS, await readFile(snapshot))
       const background = await readFile(join(source.folder, BACKGROUND)).catch(() => null)
       if (background) await zip.add(BACKGROUND, background, { compress: false })
+      for (const name of await worldFiles(source.folder)) {
+        await zip.add(`${WORLDS}/${name}`, await readFile(join(source.folder, WORLDS, name)))
+      }
+      for (const name of await packFiles(source.folder)) {
+        const compress = extname(name).toLowerCase() === '.json' // The others are compressed already.
+        await zip.add(`${PACKS}/${name}`, await readFile(join(source.folder, PACKS, name)), { compress })
+      }
       for (const name of cards) {
         const isPicture = extname(name).toLowerCase() === '.png'
         await zip.add(`${CHARACTERS}/${name}`, await readFile(join(source.folder, CHARACTERS, name)), { compress: !isPicture })
@@ -212,6 +241,18 @@ export async function extractBackup(file: string, staging: string): Promise<void
     for (const entry of zip.entries) {
       // A name is only trusted when it is a card directly in "characters/": a file made
       // by hand cannot write anywhere else.
+      const world = entry.name.startsWith(`${WORLDS}/`) ? entry.name.slice(WORLDS.length + 1) : ''
+      if (world && isWorldName(world) && entry.size <= MAX_CARD_BYTES) {
+        await mkdir(join(staging, WORLDS), { recursive: true })
+        await writeFile(join(staging, WORLDS, world), await zip.read(entry.name))
+        continue
+      }
+      const pack = entry.name.startsWith(`${PACKS}/`) ? entry.name.slice(PACKS.length + 1) : ''
+      if (pack && isPackName(pack)) {
+        await mkdir(join(staging, PACKS), { recursive: true })
+        await writeFile(join(staging, PACKS, pack), await zip.read(entry.name))
+        continue
+      }
       const name = entry.name.startsWith(`${CHARACTERS}/`) ? entry.name.slice(CHARACTERS.length + 1) : ''
       if (!name || !isCardName(name) || entry.size > MAX_CARD_BYTES) continue
       await writeFile(join(staging, CHARACTERS, name), await zip.read(entry.name))

@@ -10,11 +10,16 @@ interface Tinted {
   id: string
   name: string
   portraitUrl?: string
+  /** Someone in a story pack who is not in the library: the pack they are in. */
+  packId?: string
 }
 
 const known = new Map<string, PictureColor | null>()
 const asked = new Map<string, Promise<PictureColor | null>>()
 const keyOf = (character: Tinted): string => character.portraitUrl ?? `name:${character.name}`
+
+const colorOf = (character: Tinted): Promise<PictureColor | null> =>
+  character.packId ? window.api.packs.color(character.packId, character.id) : window.api.characters.color(character.id)
 
 /** The main colour of a character's picture; without a picture, or with a grey one, that of its initials tile. */
 export async function pictureColorOf(character: Tinted): Promise<PictureColor | null> {
@@ -23,7 +28,7 @@ export async function pictureColorOf(character: Tinted): Promise<PictureColor | 
   let pending = asked.get(key)
   if (!pending) {
     pending = (async () => {
-      let color = character.portraitUrl ? await window.api.characters.color(character.id).catch(() => null) : null
+      let color = character.portraitUrl ? await colorOf(character).catch(() => null) : null
       if (!color) {
         const tile = hexToOklch(avatarColors(character.name).fg)
         color = { hue: tile.h, chroma: tile.c }
@@ -65,7 +70,7 @@ export function useCardTints(characters: () => Tinted[]): (id: string) => Record
   watch(
     () =>
       settingsStore.appearance.characterColors
-        ? characters().map((character) => ({ id: character.id, name: character.name, portraitUrl: character.portraitUrl }))
+        ? characters().map((character) => ({ id: character.id, name: character.name, portraitUrl: character.portraitUrl, packId: character.packId }))
         : [],
     async (list) => {
       const mine = ++latest

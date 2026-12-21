@@ -23,6 +23,11 @@ export const TIP_IDS = [
   'lore-missing',
   'description-long',
   'greeting-single',
+  // Never given as advice: asked for by "Write one for me" in the editor's Greetings tab,
+  // as many times as one likes.
+  'greeting-another',
+  // Never given as advice either: "Suggest" beside the tags, in the editor.
+  'tags',
 ] as const
 export type TipId = (typeof TIP_IDS)[number]
 
@@ -186,6 +191,14 @@ const FIXES: Partial<Record<TipId, { sections: CardSection[]; why: string }>> = 
     sections: ['SECOND GREETING'],
     why: 'The card has a single opening message. Write a second one, for a different situation or mood than the first.',
   },
+  tags: {
+    sections: ['TAGS'],
+    why: 'Write the tags of this card, from everything above: the kind of story, the setting, the mood, who the character is. Plain tags people search for, written in English. Keep those it already has that fit.',
+  },
+  'greeting-another': {
+    sections: ['SECOND GREETING'],
+    why: 'Write one more opening message, for a situation or a mood that none of the openings above has yet. Do not retell any of them.',
+  },
 }
 
 /** The parts of a card the model writes for this piece of advice. Empty when there is nothing for it to write. */
@@ -227,7 +240,17 @@ ${fix.sections.map((section) => `### ${section}\n${sectionGuide(section)}`).join
     field('Scenario', card.scenario, true),
     field('Example dialogue', card.exampleMessages),
     field('First message', card.firstMessage),
-    `Other opening messages: ${others}`,
+    // For one more opening, the model reads those it has, so as not to write one of them again.
+    tip === 'greeting-another'
+      ? field(
+          'Other opening messages',
+          card.alternateGreetings
+            .filter((text) => text.trim())
+            .map((text, index) => `(${index + 2}) ${text.trim().slice(0, 600)}`)
+            .join('\n\n'),
+        )
+      : `Other opening messages: ${others}`,
+    ...(tip === 'tags' ? [field('Tags', card.tags?.join(', ') ?? '', true)] : []),
     `Lorebook: ${card.loreKeys?.length ? `notes about ${card.loreKeys.slice(0, 30).join(', ')}` : card.loreCount > 0 ? `${card.loreCount} notes` : '(none)'}`,
   ]
 

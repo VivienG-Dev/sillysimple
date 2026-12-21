@@ -21,7 +21,7 @@ export function useContextUsage() {
     const reserved = replyTokens(generation)
     const fit = fitToContext(
       buildMessages({
-        character,
+        character: chatStore.activeChat?.ownScene ? { ...character, scenario: '' } : character,
         persona: settingsStore.persona,
         systemPrompt: generation.systemPrompt,
         // What the long memory covers is not sent as messages, but as its summary.

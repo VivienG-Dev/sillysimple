@@ -1,10 +1,10 @@
 <script setup lang="ts">
-import { Camera, Plus, Trash2 } from '@lucide/vue'
+import { Camera, Check, Plus, Sparkles, Square, Trash2, Undo2 } from '@lucide/vue'
 // Named apart from the <CardChange> component, which the auto-imports would otherwise not bring in.
 import type { CardChange as ModelChange } from '@core/cards/changeCard'
-import { OTHER_GREETINGS, type CardSection, type WrittenCard } from '@core/cards/writeCard'
+import { OTHER_GREETINGS, readWrittenCard, type CardSection, type WrittenCard } from '@core/cards/writeCard'
 import { EMPTY_CHARACTER } from '@shared/defaults'
-import type { ChangedCard, Character, CharacterDraft, LorebookEntry, ReviewedCard } from '@shared/types'
+import type { ChangedCard, Character, CharacterDraft, LorebookEntry, ReviewedCard, WorldDraft } from '@shared/types'
 
 // The page where a character is written or changed, opened with useCharacterEditor().
 // Since the December 2026 redesign it fills the window beside the character list, in place
@@ -34,8 +34,9 @@ const tabs = computed<{ value: Tab; label: string }[]>(() => [
   { value: 'description', label: 'Description' },
   { value: 'greetings', label: 'Greetings' },
   { value: 'prompt', label: 'System prompt' },
-  { value: 'lorebook', label: lore.value.length ? `Lorebook · ${lore.value.length}` : 'Lorebook' },
+  { value: 'lorebook', label: loreCount.value ? `Lorebook · ${loreCount.value}` : 'Lorebook' },
 ])
+const loreCount = computed(() => lore.value.length + (world.value?.entries.length ?? 0))
 
 /** The long texts of the Description tab, one shown at a time. */
 type TextField = 'description' | 'personality' | 'scenario' | 'examples'
@@ -86,6 +87,10 @@ function wordsIn(text: string): string {
   const count = text.trim() ? text.trim().split(/\s+/).length : 0
   return count === 0 ? 'Empty' : `${count} ${count === 1 ? 'word' : 'words'}`
 }
+/** "3 notes", or "No notes": the size of a lorebook. */
+function notesIn(count: number): string {
+  return count === 0 ? 'No notes' : `${count} ${count === 1 ? 'note' : 'notes'}`
+}
 /** A greeting's first words, to tell it from the others in the list. */
 function opening(text: string): string {
   return text.replace(/[*_"“”]/g, '').trim().slice(0, 60) || 'Empty'
@@ -96,7 +101,10 @@ function opening(text: string): string {
  * and in that tab, its box. `LAST GREETING` is the last of the other greetings.
  */
 function show(section: string | null): void {
-  if (section === 'LORE') tab.value = 'lorebook'
+  if (section === 'LORE') {
+    tab.value = 'lorebook'
+    loreView.value = 'own'
+  }
   else if (section === 'FIRST MESSAGE') {
     tab.value = 'greetings'
     greetingIndex.value = -1
@@ -132,13 +140,67 @@ const tagsText = ref('')
 /** The lorebook entries. They are only written to the card if they were changed here. */
 const lore = ref<LorebookEntry[]>([])
 let untouchedLore = ''
+/** The world the character is in, as changed here; null for none. Saved with the character. */
+const world = ref<WorldDraft | null>(null)
+let untouchedWorld = ''
+/** The world came from the story the new character belongs to, and goes with it. */
+let worldOfStory = false
+const loreView = ref<'own' | 'world'>('own')
+const worldsStore = useWorldsStore()
+const selfName = computed(() => draft.value.name.trim() || 'this character')
+
+/** The world is gone for good: being in none is where the editor starts from now. */
+function onWorldDeleted(): void {
+  const start = JSON.parse(untouched) as unknown[]
+  start[3] = null
+  untouched = JSON.stringify(start)
+}
+
+/** Puts the character in the world of `source`, or in none. */
+function worldFrom(source: Character | null | undefined): WorldDraft | null {
+  const found = worldsStore.find(source?.worldId)
+  return found && worldDraftOf(found, charactersStore.characters.filter((character) => character.id !== original.value?.id))
+}
+
+/** The new character belongs to someone's story: they share their world, unless one was chosen by hand. */
+function onStory(source: Character | null): void {
+  if (world.value && !worldOfStory) return
+  world.value = worldFrom(source)
+  worldOfStory = world.value !== null
+}
+
+/** A note of the character's own goes to their world, which is made if there is none. */
+function shareNote(index: number): void {
+  const entry = lore.value[index]
+  if (!entry) return
+  world.value ??= { id: null, name: `${selfName.value}'s world`, entries: [], members: [] }
+  // In a world, {{char}} would be whoever speaks: the name says who it is about.
+  const named = (text: string): string => text.replace(/\{\{\s*char\s*\}\}/gi, () => selfName.value)
+  world.value.entries.push({ ...toPlain(entry), keys: entry.keys.map(named), content: named(entry.content), source: null })
+  lore.value.splice(index, 1)
+  loreView.value = 'world'
+}
+/** A note of the world becomes this character's alone. */
+function keepNote(index: number): void {
+  const entry = world.value?.entries[index]
+  if (!entry) return
+  lore.value.push({ ...toPlain(entry), source: null })
+  world.value!.entries.splice(index, 1)
+  loreView.value = 'own'
+}
+
 /** A picture picked in this window, not saved yet. */
 const picture = ref<{ bytes: Uint8Array; url: string } | null>(null)
 const saving = ref(false)
+/** Saved: the button says so for a moment, then the page goes, and a toast says it once more. */
+const saved = ref(false)
+const leaving = ref(false)
+const toast = useToast()
+const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
 const problem = ref('')
 
 let untouched = ''
-const snapshot = (): string => JSON.stringify([draft.value, tagsText.value, lore.value])
+const snapshot = (): string => JSON.stringify([draft.value, tagsText.value, lore.value, world.value])
 const isDirty = (): boolean => picture.value !== null || snapshot() !== untouched
 
 // flush: 'post' = run once the form is rendered, so the dialog can focus its first field.
@@ -156,10 +218,17 @@ watch(
     tagsText.value = draft.value.tags.join(', ')
     lore.value = toPlain(request.character?.lorebook?.entries ?? [])
     untouchedLore = JSON.stringify(lore.value)
-    tab.value = 'description'
+    world.value = worldFrom(request.character ?? request.inStory)
+    worldOfStory = !request.character && world.value !== null
+    untouchedWorld = JSON.stringify(world.value)
+    loreView.value = request.atWorld ? 'world' : 'own'
+    tab.value = request.atWorld ? 'lorebook' : 'description'
     field.value = 'description'
     greetingIndex.value = -1
+    saved.value = false
+    leaving.value = false
     promptField.value = 'instructions'
+    partNote.value = null
     problem.value = ''
     releasePicture()
     untouched = snapshot()
@@ -288,6 +357,7 @@ const reviewed = computed<ReviewedCard>(() => {
     alternateGreetings: draft.value.alternateGreetings,
     loreCount: notes.length,
     loreKeys: notes.flatMap((entry) => entry.keys),
+    tags: tagsText.value.split(',').map((tag) => tag.trim()).filter(Boolean),
   }
 })
 
@@ -297,7 +367,7 @@ let beforeFix: { draft: CharacterDraft; lore: LorebookEntry[]; tags?: string } |
 /** Shows what the model has written so far for a fix, in the field it belongs to. */
 function onImproved(card: WrittenCard, finished: boolean, sections: CardSection[]): void {
   if (card.last === null && !finished) {
-    beforeFix = { draft: toPlain(draft.value), lore: toPlain(lore.value) } // A fix begins.
+    beforeFix = { draft: toPlain(draft.value), lore: toPlain(lore.value), tags: tagsText.value } // A fix begins.
     problem.value = ''
     return
   }
@@ -312,6 +382,7 @@ function onImproved(card: WrittenCard, finished: boolean, sections: CardSection[
       // Added after the greetings that were there; an empty box left by the user is not kept.
       draft.value.alternateGreetings = [...before.draft.alternateGreetings.filter((text) => text.trim()), card.otherGreetings[0]]
     }
+    if (section === 'TAGS' && card.tags?.length) tagsText.value = card.tags.join(', ')
     if (section === 'LORE' && card.lore?.length) {
       lore.value = [...toPlain(before.lore), ...card.lore.map((note) => ({ ...newLoreEntry(), keys: [...note.keys], content: note.content }))]
     }
@@ -439,6 +510,72 @@ async function addGreeting(): Promise<void> {
   dialog.value?.querySelector<HTMLTextAreaElement>('.big')?.focus()
 }
 
+// --- One part written by the model, on request -------------------------------------
+// "Write one for me" in the Greetings tab (one more greeting, as many times as one likes;
+// Vivien, 21 December: the advice offered a second opening once, then nothing more) and
+// "Suggest" beside the tags. For a new character as for one that exists. The model reads
+// the card as it is in the editor; what it writes lands like a fix (see onImproved), and
+// can be undone.
+
+type Part = 'greeting' | 'tags'
+const modelName = computed(() => settingsStore.connection.model || 'the model')
+/** What the model is writing on request, and its request, to stop it. */
+const writing = ref<{ part: Part; id: string } | null>(null)
+const partNote = ref<{ part: Part; kind: 'done' | 'problem'; text: string } | null>(null)
+/** The model needs something to go on: a name or a description at least. */
+const canWritePart = computed(() => Boolean(draft.value.name.trim() || draft.value.description.trim()))
+
+async function writePart(part: Part): Promise<void> {
+  if (assistBusy.value || !canWritePart.value) return
+  const sections: CardSection[] = part === 'greeting' ? ['SECOND GREETING'] : ['TAGS']
+  const id = crypto.randomUUID()
+  writing.value = { part, id }
+  partNote.value = null
+  assistBusy.value = true
+  onImproved({ last: null }, false, sections) // The editor remembers what is there now, for Undo.
+  let received = ''
+  const stopListening = window.api.chat.onEvent((event) => {
+    if (event.requestId !== id || event.type !== 'text') return
+    received += event.delta
+    onImproved(readWrittenCard(received, { partial: true }), false, sections)
+  })
+  try {
+    const outcome = await window.api.characters.improve({
+      requestId: id,
+      card: toPlain(reviewed.value),
+      tip: part === 'greeting' ? 'greeting-another' : 'tags',
+    })
+    const card = readWrittenCard(outcome.text)
+    onImproved(card, true, sections)
+    const wrote = part === 'greeting' ? Boolean(card.otherGreetings?.length) : Boolean(card.tags?.length)
+    const what = part === 'greeting' ? 'a greeting' : 'tags'
+    if (outcome.status === 'error') partNote.value = { part, kind: 'problem', text: outcome.error ?? 'Something went wrong.' }
+    else if (!wrote) partNote.value = outcome.status === 'stopped' ? null : { part, kind: 'problem', text: `${modelName.value} did not write ${what}. Try again.` }
+    else
+      partNote.value = {
+        part,
+        kind: 'done',
+        text: part === 'greeting' ? `Greeting ${draft.value.alternateGreetings.length + 1} is written. Change what you like.` : 'Tags suggested.',
+      }
+  } catch (error) {
+    partNote.value = { part, kind: 'problem', text: describeError(error) }
+  } finally {
+    stopListening()
+    writing.value = null
+    assistBusy.value = false
+  }
+}
+
+function stopPart(): void {
+  if (writing.value) window.api.chat.cancel(writing.value.id)
+}
+
+function undoPart(): void {
+  undoFix()
+  partNote.value = null
+  greetingIndex.value = Math.min(greetingIndex.value, draft.value.alternateGreetings.length - 1)
+}
+
 function removeGreeting(index: number): void {
   draft.value.alternateGreetings.splice(index, 1)
   greetingIndex.value = Math.min(index, draft.value.alternateGreetings.length - 1)
@@ -463,31 +600,63 @@ async function save(asNew = false): Promise<void> {
   if (partner.value) delete toSave.creatorName
   // An untouched lorebook is not sent at all, so the card's own stays exactly as it is.
   if (JSON.stringify(lore.value) !== untouchedLore) {
-    toSave.lorebookEntries = lore.value.filter((entry) => entry.content.trim() || entry.keys.length || entry.source !== null)
+    toSave.lorebookEntries = lore.value.filter(isWrittenEntry)
   }
 
   try {
+    toSave.worldId = await saveWorld()
+    let opened: string | null = null
+    let message: string
     if (original.value && asNew) {
       // Under the same name, the copy becomes "Mara 2" (or 3…): the two are told apart in every list.
       toSave.name = freeName(toSave.name.trim())
       // The copy opens straight into its first chat, like a new character.
       const copied = await charactersStore.copy(original.value.id, toSave, picture.value?.bytes)
-      charactersStore.select(copied.id)
-      void router.push('/')
+      opened = copied.id
+      message = `${copied.name} is saved as a new character`
     } else if (original.value) {
       await charactersStore.update(original.value.id, toSave, picture.value?.bytes)
+      message = `${toSave.name.trim()} is saved`
     } else {
       // A new character opens straight into its first chat.
       const created = await charactersStore.create(toSave, picture.value?.bytes)
-      charactersStore.select(created.id)
+      opened = created.id
+      message = `${created.name} is ready: say hello!`
+    }
+    // Seen done before the page goes: the button turns into a tick, then the page fades out.
+    saved.value = true
+    await pause(650)
+    leaving.value = true
+    await pause(200)
+    if (opened) {
+      charactersStore.select(opened)
       void router.push('/')
     }
     finish()
+    toast.show(message)
   } catch (error) {
     problem.value = `The character could not be saved. ${describeError(error)}`
   } finally {
     saving.value = false
   }
+}
+
+/** Saves the world when it was changed here. Returns its id, for the character's card. */
+async function saveWorld(): Promise<string | null> {
+  const current = world.value
+  if (!current) return null
+  if (current.id && JSON.stringify(current) === untouchedWorld) return current.id
+  const was = original.value
+  const saved = await worldsStore.save({
+    ...current,
+    name: current.name.trim() || `${selfName.value}'s world`,
+    entries: current.entries.filter(isWrittenEntry),
+    // Whoever is in the editor joins with their own card, saved next. If they were in it
+    // already they stay: "Save as new character" does not touch the original.
+    members: [...current.members, ...(was && current.id && was.worldId === current.id ? [was.id] : [])],
+  })
+  current.id = saved.id // Should the card fail to save, trying again must not make a second world.
+  return saved.id
 }
 
 /** `name`, or "name 2", "name 3"… when a character already has it. */
@@ -500,16 +669,11 @@ function freeName(name: string): string {
   return `${base} ${number}`
 }
 
-/** Errors from the main process arrive wrapped: "Error invoking remote method '…': Error: <the message>". */
-function describeError(error: unknown): string {
-  const message = error instanceof Error ? error.message : String(error)
-  return message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '')
-}
-
 async function cancel(): Promise<void> {
   if (saving.value) return
   assistant.value?.stop() // Closing the window also ends what the model is writing.
   changer.value?.stop()
+  stopPart()
   if (isDirty()) {
     const discard = await confirm({
       title: 'Discard your changes?',
@@ -531,7 +695,7 @@ function finish(): void {
 
 <template>
   <!-- @cancel is the Escape key: it goes through the same question as the Cancel button -->
-  <dialog ref="dialog" class="editor" :class="{ 'beside-list': besideList }" aria-labelledby="editor-title" @cancel.prevent="cancel">
+  <dialog ref="dialog" class="editor" :class="{ 'beside-list': besideList, leaving }" aria-labelledby="editor-title" @cancel.prevent="cancel">
     <!-- No submit button on purpose: pressing Enter in a field must not save and close the page -->
     <form v-if="editing" class="page" novalidate @submit.prevent>
       <!-- The buttons stay here, at the top, however long the texts below are -->
@@ -554,8 +718,10 @@ function finish(): void {
         >
           Save as new character
         </button>
-        <button type="button" class="btn btn-primary" :disabled="saving || assistBusy" @click="save()">
-          {{ original ? 'Save' : 'Create character' }}
+        <button type="button" class="btn btn-primary save" :class="{ saved }" :disabled="saving || assistBusy" @click="save()">
+          <template v-if="saved"><Check class="saved-tick" :size="15" :stroke-width="2.8" />Saved</template>
+          <template v-else-if="saving">Saving…</template>
+          <template v-else>{{ original ? 'Save' : 'Create character' }}</template>
         </button>
       </header>
 
@@ -578,8 +744,9 @@ function finish(): void {
               @change="onPicturePicked"
             />
 
-            <div class="identity" :inert="assistBusy">
-              <label>
+            <!-- Each field inert while the model writes; not the whole block, so Stop beside the tags stays usable -->
+            <div class="identity">
+              <label :inert="assistBusy">
                 <span class="label">Name</span>
                 <input
                   v-model="draft.name"
@@ -591,15 +758,40 @@ function finish(): void {
                   autofocus
                 />
               </label>
-              <label>
+              <label :inert="assistBusy">
                 <span class="label">Tagline <span class="optional">· shown under the name</span></span>
                 <input v-model="draft.tagline" data-section="TAGLINE" class="field" type="text" maxlength="90" placeholder="One line, optional" />
               </label>
-              <label>
-                <span class="label">Tags <span class="optional">· separated by commas</span></span>
-                <input v-model="tagsText" class="field" type="text" placeholder="Mystery, Slow burn, Coastal" data-section="TAGS" />
-              </label>
-              <label>
+              <div class="tags-field">
+                <div class="label-row">
+                  <label for="tags-input" class="label">Tags <span class="optional">· separated by commas</span></label>
+                  <button v-if="writing?.part === 'tags'" type="button" class="suggest" @click="stopPart">
+                    <Square :size="9" :stroke-width="2.6" />Stop
+                  </button>
+                  <button
+                    v-else-if="partNote?.part === 'tags' && partNote.kind === 'done'"
+                    type="button"
+                    class="suggest"
+                    title="Put back the tags there were"
+                    @click="undoPart"
+                  >
+                    <Undo2 :size="11" :stroke-width="2.2" />Undo
+                  </button>
+                  <button
+                    v-else
+                    type="button"
+                    class="suggest"
+                    :disabled="assistBusy || !canWritePart"
+                    :title="canWritePart ? `${modelName} suggests tags from the rest of the card` : 'Give the character a name or a description first'"
+                    @click="writePart('tags')"
+                  >
+                    <Sparkles :size="11" :stroke-width="2.2" />Suggest
+                  </button>
+                </div>
+                <input id="tags-input" :inert="assistBusy" v-model="tagsText" class="field" type="text" placeholder="Mystery, Slow burn, Coastal" data-section="TAGS" />
+                <span v-if="partNote?.part === 'tags' && partNote.kind === 'problem'" class="tags-problem" role="alert">{{ partNote.text }}</span>
+              </div>
+              <label :inert="assistBusy">
                 <span class="label">Author <span class="optional">· optional</span></span>
                 <input
                   v-if="partner"
@@ -624,10 +816,12 @@ function finish(): void {
 
           <SegmentedControl v-model="tab" :options="tabs" label="Sections" />
 
-          <div class="fields" :inert="assistBusy">
+          <!-- While the model writes, the texts are not to be typed in (inert); the button that
+               stops a greeting being written stays usable, so .fields itself is not inert. -->
+          <div class="fields">
             <!-- Description: a short list, and the chosen text in one big box -->
             <div v-if="tab === 'description'" class="split">
-              <nav class="list" aria-label="Description texts">
+              <nav class="list" aria-label="Description texts" :inert="assistBusy">
                 <button
                   v-for="name in textFields"
                   :key="name"
@@ -641,7 +835,7 @@ function finish(): void {
                   <span class="item-meta">{{ wordsIn(draft[TEXTS[name].key]) }}{{ TEXTS[name].optional ? ' · optional' : '' }}</span>
                 </button>
               </nav>
-              <div class="pane">
+              <div class="pane" :inert="assistBusy">
                 <div class="pane-head">
                   <label :for="`text-${field}`" class="pane-title">{{ TEXTS[field].label }}</label>
                   <span class="pane-hint">{{ TEXTS[field].hint }}</span>
@@ -666,6 +860,7 @@ function finish(): void {
             <!-- Greetings: the first message and the others, one at a time -->
             <div v-else-if="tab === 'greetings'" class="split">
               <nav class="list" aria-label="Greetings">
+                <div class="list-items" :inert="assistBusy">
                 <button
                   type="button"
                   class="item"
@@ -691,9 +886,35 @@ function finish(): void {
                 <button type="button" class="add" @click="addGreeting">
                   <Plus :size="14" :stroke-width="2" />Add a greeting
                 </button>
+                </div>
+                <button v-if="writing?.part === 'greeting'" type="button" class="write stop" @click="stopPart">
+                  <Square :size="11" :stroke-width="2.6" />Stop writing
+                </button>
+                <button
+                  v-else
+                  type="button"
+                  class="write"
+                  :disabled="assistBusy || !canWritePart"
+                  :title="canWritePart ? `${modelName} writes one more way to begin, different from the ones there are` : 'Give the character a name or a description first'"
+                  @click="writePart('greeting')"
+                >
+                  <Sparkles :size="14" :stroke-width="2" />Write one for me
+                </button>
+                <p v-if="writing?.part === 'greeting'" class="write-note" role="status">{{ modelName }} is writing a new greeting…</p>
+                <p
+                  v-else-if="partNote?.part === 'greeting'"
+                  class="write-note"
+                  :class="partNote.kind"
+                  :role="partNote.kind === 'problem' ? 'alert' : 'status'"
+                >
+                  {{ partNote.text }}
+                  <button v-if="partNote.kind === 'done'" type="button" class="undo" @click="undoPart">
+                    <Undo2 :size="12" :stroke-width="2.2" />Undo
+                  </button>
+                </p>
                 <p class="list-hint">A new chat opens with the first message. The others are its other versions: the arrows under it switch between them.</p>
               </nav>
-              <div class="pane">
+              <div class="pane" :inert="assistBusy">
                 <div class="pane-head">
                   <label for="greeting-text" class="pane-title">{{ greetingIndex < 0 ? 'First message' : `Greeting ${greetingIndex + 2}` }}</label>
                   <span class="pane-hint">
@@ -728,11 +949,58 @@ function finish(): void {
               </div>
             </div>
 
-            <LorebookEditor v-else-if="tab === 'lorebook'" v-model="lore" data-section="LORE" />
+            <!-- Lorebook: what this character alone knows, and what their world knows -->
+            <div v-else-if="tab === 'lorebook'" class="split" :inert="assistBusy">
+              <nav class="list" aria-label="Lorebook">
+                <button type="button" class="item" :class="{ on: loreView === 'own' }" :aria-current="loreView === 'own'" @click="loreView = 'own'">
+                  <span class="item-label">Only {{ selfName }}</span>
+                  <span class="item-meta">{{ notesIn(lore.length) }}</span>
+                </button>
+                <button type="button" class="item" :class="{ on: loreView === 'world' }" :aria-current="loreView === 'world'" @click="loreView = 'world'">
+                  <span class="item-label">Shared world</span>
+                  <span class="item-meta">{{ world ? `${world.name || 'No name'} · ${notesIn(world.entries.length)}` : 'None' }}</span>
+                </button>
+                <p class="list-hint">A note is only sent to the model while one of its keywords comes up in the chat. A long background does not weigh on every reply.</p>
+              </nav>
+              <div class="pane lore-pane">
+                <template v-if="loreView === 'own'">
+                  <div class="pane-head">
+                    <span class="pane-title">What only {{ selfName }} knows</span>
+                    <span class="pane-hint">Their past, their secrets, the people close to them.</span>
+                  </div>
+                  <LorebookEditor
+                    key="own"
+                    v-model="lore"
+                    data-section="LORE"
+                    empty="No notes yet."
+                    pass="share"
+                    :pass-label="world ? `Share with everyone in ${world.name || 'the world'}` : 'Share with other characters'"
+                    @pass="shareNote"
+                  />
+                </template>
+                <template v-else>
+                  <div class="pane-head">
+                    <span class="pane-title">Shared world</span>
+                    <span class="pane-hint">Places, people and events that several characters know. Written once.</span>
+                  </div>
+                  <WorldEditor v-model="world" :self-id="original?.id ?? null" :self-name="draft.name" :self-picture="pictureUrl" @deleted="onWorldDeleted">
+                    <LorebookEditor
+                      v-if="world"
+                      key="world"
+                      v-model="world.entries"
+                      empty="Nothing yet. Start with a place everyone knows."
+                      pass="keep"
+                      :pass-label="`Keep for ${selfName} only`"
+                      @pass="keepNote"
+                    />
+                  </WorldEditor>
+                </template>
+              </div>
+            </div>
 
             <!-- Instructions for the model: rarely needed, so said plainly -->
             <div v-else class="split">
-              <nav class="list" aria-label="Instructions">
+              <nav class="list" aria-label="Instructions" :inert="assistBusy">
                 <button
                   type="button"
                   class="item"
@@ -755,7 +1023,7 @@ function finish(): void {
                 </button>
                 <p class="list-hint">Optional. Most characters play well without them.</p>
               </nav>
-              <div class="pane">
+              <div class="pane" :inert="assistBusy">
                 <template v-if="promptField === 'instructions'">
                   <div class="pane-head">
                     <label for="prompt-text" class="pane-title">Instructions for the model</label>
@@ -790,6 +1058,7 @@ function finish(): void {
             :in-story="editing.inStory ?? null"
             :may-replace="mayReplace"
             @written="onWritten"
+            @story="onStory"
           />
           <CardAdvice v-else ref="assistant" v-model:busy="assistBusy" :card="reviewed" @written="onImproved" @undo="undoFix" />
           <CardChange v-if="editing.character" ref="changer" v-model:busy="assistBusy" :card="changeable" @changed="onChanged" @undo="undoFix" />
@@ -830,6 +1099,37 @@ function finish(): void {
 }
 .editor.beside-list::backdrop {
   background: rgb(0 0 0 / 0.25);
+}
+
+/* Saved: the page fades and settles, then closes. */
+.editor.leaving .page {
+  opacity: 0;
+  transform: scale(0.985) translateY(6px);
+  transition:
+    opacity 0.2s ease-in,
+    transform 0.2s ease-in;
+}
+/* The button that saved: green, with a tick that pops in. */
+.btn-primary.save.saved,
+.btn-primary.save.saved:disabled {
+  background: var(--success);
+  opacity: 1;
+}
+.saved-tick {
+  animation: saved-pop 0.4s cubic-bezier(0.3, 1.8, 0.5, 1);
+}
+@keyframes saved-pop {
+  from {
+    transform: scale(0.2) rotate(-20deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .saved-tick {
+    animation: none;
+  }
+  .editor.leaving .page {
+    transform: none;
+  }
 }
 
 .page {
@@ -953,6 +1253,49 @@ function finish(): void {
   flex-direction: column;
   gap: 5px;
 }
+.tags-field {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+.label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  /* The same height as a label alone, so the four fields stay in line */
+  height: 15px;
+}
+/* Not the column layout of the other labels: the label and its button on one line */
+.label-row .label {
+  display: block;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.suggest {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 22px;
+  margin: -4px 0;
+  padding: 0 8px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-pill);
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+.suggest:hover:not(:disabled) {
+  background: var(--accent-bg);
+}
+.tags-problem {
+  font-size: 11.5px;
+  color: var(--danger-text);
+}
 .label {
   font-size: 12px;
   font-weight: 600;
@@ -1045,6 +1388,63 @@ function finish(): void {
   border-style: solid;
   color: var(--text);
 }
+.list-items {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.list-items > * {
+  flex-shrink: 0;
+}
+/* "Write one for me": the model's help, so in the accent colour */
+.write {
+  flex-shrink: 0;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 36px;
+  margin-top: 4px;
+  padding: 0 12px;
+  background: var(--accent-bg);
+  border: 1px solid color-mix(in srgb, var(--accent-strong) 45%, transparent);
+  border-radius: var(--radius-pill);
+  color: var(--accent-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.write:hover:not(:disabled) {
+  border-color: var(--accent-strong);
+  color: var(--text);
+}
+.write.stop {
+  background: var(--bg-button);
+  border-color: var(--border-strong);
+  color: var(--text-soft);
+}
+.write-note {
+  padding: 2px 4px;
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-muted);
+}
+.write-note.done {
+  color: var(--success-text);
+}
+.write-note.problem {
+  color: var(--danger-text);
+}
+.undo {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  margin-left: 4px;
+  padding: 0;
+  background: none;
+  border: none;
+  color: var(--accent-text);
+  font-size: 11.5px;
+  font-weight: 600;
+}
 .list-hint {
   margin-top: auto;
   padding: 10px 4px 0;
@@ -1059,6 +1459,15 @@ function finish(): void {
   display: flex;
   flex-direction: column;
   gap: 8px;
+}
+/* The notes can be many: this side scrolls, the choice on the left stays. */
+.lore-pane {
+  gap: 14px;
+  padding-right: 4px;
+  overflow-y: auto;
+}
+.lore-pane > * {
+  flex-shrink: 0;
 }
 .pane-head {
   position: relative;

@@ -1,9 +1,9 @@
 import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises'
 import { basename, extname, join } from 'node:path'
-import { applyCopyOf, applyDraft, applyFavorite, applyVoice, parseCardFile, parseJsonBytes, toCardV2 } from '@core/cards/parseCard'
+import { applyCopyOf, applyDraft, applyFavorite, applyVoice, applyWorld, parseCardFile, parseJsonBytes, toCardV2, withoutPersonalMarks, withWorldInside } from '@core/cards/parseCard'
 import { readCardsFromPng, writeCardsToPng, type CardKeyword } from '@core/cards/png'
 import { PORTRAIT_SCHEME } from '@shared/ipc'
-import type { Character, CharacterDraft, ImportResult, VoiceChoice, VoiceService } from '@shared/types'
+import type { Character, CharacterDraft, ImportResult, LorebookEntry, VoiceChoice, VoiceService } from '@shared/types'
 
 // Characters are card files (.png or .json, SillyTavern format) in one folder:
 //   macOS    ~/Library/Application Support/SillySimple/characters
@@ -191,6 +191,45 @@ export async function setVoice(id: string, service: VoiceService, voice: VoiceCh
   return rewriteCard(id, (card) => applyVoice(card, service, voice))
 }
 
+/** Puts the character in a world, or in none. */
+export async function setWorld(id: string, worldId: string | null): Promise<Character> {
+  return rewriteCard(id, (card) => applyWorld(card, worldId))
+}
+
+/** The bytes of a card to share: its file, with the notes of its world inside (see withWorldInside). */
+export async function sharedCard(id: string, worldEntries: LorebookEntry[]): Promise<Uint8Array> {
+  const fileName = await fileNameOf(id)
+  if (!fileName) throw new Error('This character no longer exists.')
+  const bytes = await readFile(join(directory, fileName))
+  return changedCard(bytes, isPng(fileName), (card) => withWorldInside(card, worldEntries))
+}
+
+/** A card as it goes into a story pack (see packs.ts). */
+export async function packedCard(id: string): Promise<{ extension: string; bytes: Uint8Array }> {
+  const fileName = await fileNameOf(id)
+  if (!fileName) throw new Error('This character no longer exists.')
+  const bytes = await readFile(join(directory, fileName))
+  return { extension: extname(fileName).toLowerCase(), bytes: changedCard(bytes, isPng(fileName), withoutPersonalMarks) }
+}
+
+/** Makes a card that came in a story pack one of the user's characters, in `worldId`. */
+export async function addPackedCard(extension: string, bytes: Uint8Array, worldId: string | null): Promise<Character> {
+  if (!CARD_EXTENSIONS.includes(extension) || bytes.length > MAX_CARD_BYTES) throw new Error('This is not a character card.')
+  const card = parseCardFile(`card${extension}`, bytes) // Throws when it is not one.
+  const fileName = await freeFileName(slugOf(card.name), extension)
+  await writeSafely(join(directory, fileName), changedCard(bytes, isPng(fileName), (json) => applyWorld(json, worldId)))
+  return readCharacter(fileName)
+}
+
+/** The bytes of a card with `change` applied to every copy of the card they hold. */
+function changedCard(bytes: Uint8Array, png: boolean, change: (card: unknown) => Record<string, unknown>): Uint8Array {
+  if (!png) return jsonCard(change(parseJsonBytes(bytes)))
+  const cards = new Map<CardKeyword, unknown>()
+  for (const [keyword, card] of readCardsFromPng(bytes)) cards.set(keyword, change(card))
+  if (cards.size === 0) throw new Error('This image has no character data inside.')
+  return writeCardsToPng(bytes, cards)
+}
+
 /** Rewrites one thing in a card file, in every copy of the card it holds, and leaves the rest as it is. */
 async function rewriteCard(id: string, change: (card: unknown) => Record<string, unknown>): Promise<Character> {
   const fileName = await fileNameOf(id)
@@ -198,14 +237,7 @@ async function rewriteCard(id: string, change: (card: unknown) => Record<string,
   const path = join(directory, fileName)
   const bytes = await readFile(path)
 
-  if (isPng(fileName)) {
-    const cards = new Map<CardKeyword, unknown>()
-    for (const [keyword, card] of readCardsFromPng(bytes)) cards.set(keyword, change(card))
-    if (cards.size === 0) throw new Error('This image has no character data inside.')
-    await writeSafely(path, writeCardsToPng(bytes, cards))
-  } else {
-    await writeSafely(path, jsonCard(change(parseJsonBytes(bytes))))
-  }
+  await writeSafely(path, changedCard(bytes, isPng(fileName), change))
   return readCharacter(fileName)
 }
 

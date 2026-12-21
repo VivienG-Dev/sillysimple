@@ -9,7 +9,9 @@ import './assets/css/base.css'
 
 import App from './App.vue'
 import { useCharactersStore } from './stores/characters'
+import { usePacksStore } from './stores/packs'
 import { useSettingsStore } from './stores/settings'
+import { useWorldsStore } from './stores/worlds'
 
 // Lets the CSS place the top bar around the traffic lights (macOS) or the window buttons (Windows).
 document.documentElement.dataset.platform = window.api.platform
@@ -36,7 +38,7 @@ for (const type of ['dragover', 'drop'] as const) {
 
 async function start(): Promise<void> {
   // Settings and characters come from the main process and are needed before the first screen.
-  await Promise.all([useSettingsStore(pinia).load(), useCharactersStore(pinia).load()])
+  await Promise.all([useSettingsStore(pinia).load(), useCharactersStore(pinia).load(), useWorldsStore(pinia).load(), usePacksStore(pinia).load()])
   createApp(App).use(pinia).use(router).mount('#app')
 }
 

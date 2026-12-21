@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronRight, Plus, Trash2, Upload } from '@lucide/vue'
+import { ChevronRight, Globe, Lock, Plus, Trash2, Upload } from '@lucide/vue'
 import { parseJsonBytes, parseLorebookFile } from '@core/cards/parseCard'
 import type { LorebookEntry } from '@shared/types'
 
@@ -11,6 +11,25 @@ import type { LorebookEntry } from '@shared/types'
 // set of keywords, a position, an order). They are left as they are.
 
 const entries = defineModel<LorebookEntry[]>({ required: true })
+
+defineProps<{
+  /** What to say when there is no note yet. */
+  empty: string
+  /**
+   * Each note can be passed on: "share" a note of the character's own with their world, or
+   * "keep" one of the world for this character alone. Left out: it cannot.
+   */
+  pass?: 'share' | 'keep'
+  /** What the button that passes a note on says. */
+  passLabel?: string
+}>()
+const emit = defineEmits<{ pass: [index: number] }>()
+
+/** A note that goes elsewhere: the list folds, its places have changed. */
+function passOn(index: number): void {
+  openIndex.value = null
+  emit('pass', index)
+}
 
 /** The entry that is unfolded, by its place in the list. */
 const openIndex = ref<number | null>(null)
@@ -69,12 +88,7 @@ async function onFilePicked(event: Event): Promise<void> {
 
 <template>
   <div ref="root" class="lorebook">
-    <p class="hint">
-      Notes about the character's world: places, people, events. A note is sent to the model only while one of its
-      keywords comes up in the last few messages, so a long background does not weigh on every reply.
-    </p>
-
-    <p v-if="entries.length === 0" class="empty">This character has no lorebook yet.</p>
+    <p v-if="entries.length === 0" class="empty">{{ empty }}</p>
 
     <div v-for="(entry, index) in entries" :key="index" class="entry" :class="{ open: openIndex === index }">
       <div class="entry-head">
@@ -127,13 +141,16 @@ async function onFilePicked(event: Event): Promise<void> {
           <span class="label">Title <span class="optional">· optional, only shown in this list</span></span>
           <input v-model="entry.name" class="field" type="text" />
         </label>
+        <button v-if="pass" type="button" class="btn btn-small pass" @click="passOn(index)">
+          <component :is="pass === 'share' ? Globe : Lock" :size="13" :stroke-width="2" />{{ passLabel }}
+        </button>
       </div>
     </div>
 
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
     <div class="actions">
-      <button type="button" class="btn btn-small" @click="add"><Plus :size="14" :stroke-width="2" />Add an entry</button>
+      <button type="button" class="btn btn-small" @click="add"><Plus :size="14" :stroke-width="2" />Add a note</button>
       <button type="button" class="btn btn-small" @click="fileInput?.click()">
         <Upload :size="14" :stroke-width="2" />Import a lorebook file
       </button>
@@ -162,8 +179,8 @@ async function onFilePicked(event: Event): Promise<void> {
   line-height: 1.45;
   color: var(--text-faint);
 }
-.lorebook > .hint {
-  margin-bottom: 4px;
+.pass {
+  align-self: flex-start;
 }
 .empty {
   padding: 18px;

@@ -112,6 +112,8 @@ engine/          the app's own Ollama, once downloaded (not the user's data: bac
 settings.json    connection, generation settings, personas
 characters/      one card file per character (.png or .json, SillyTavern format).
                  The folder is the library: a card copied here by hand shows up at next launch.
+worlds/          notes several characters share, one lorebook file per world
+packs/           story packs: a .json per pack, and the .storypack file when it came from someone
 chats.db         every conversation, in SQLite (Node's built-in `node:sqlite`, no native module)
 keys.json        API keys of online services, encrypted by the operating system
 ```

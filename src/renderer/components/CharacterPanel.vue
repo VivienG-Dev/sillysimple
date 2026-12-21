@@ -240,7 +240,11 @@ async function deletePersona(): Promise<void> {
 }
 
 /** "3 greetings · Lorebook of 12 entries": what the card brings beyond its description. */
-const extras = computed(() => cardExtras(props.character))
+const worldsStore = useWorldsStore()
+const extras = computed(() => {
+  const world = worldsStore.find(props.character.worldId)
+  return [cardExtras(props.character), world && `In ${world.name}`].filter(Boolean).join(' · ')
+})
 
 </script>
 

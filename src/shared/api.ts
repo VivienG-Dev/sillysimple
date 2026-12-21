@@ -22,21 +22,27 @@ import type {
   KeysStatus,
   NoticeEvent,
   OpenedChat,
+  PackDraft,
   PlaceEvent,
+  ReplyProblem,
   Scenario,
   SenseStatus,
   Settings,
   SettingsPatch,
   SpeakOutcome,
   SpeakRequest,
-  UpdateStatus,
+  StoryPack,
   TurnMode,
+  UpdateStatus,
   VoiceChoice,
   VoiceService,
   VoiceSettings,
   VoiceStatus,
+  World,
+  WorldDraft,
   WriteCharacterOutcome,
   WriteCharacterRequest,
+  WriteSceneRequest,
 } from './types'
 
 /**
@@ -190,6 +196,38 @@ export interface SillyApi {
     delete(id: string): Promise<void>
   }
 
+  /** Worlds: notes several characters share, written once (see src/main/worlds.ts). */
+  worlds: {
+    list(): Promise<World[]>
+    /** Saves a world, new or not, and who is in it. Returns it as it is now saved. */
+    save(draft: WorldDraft): Promise<World>
+    /** Moves the world's file to the system trash. The characters who were in it stay, without it. */
+    remove(id: string): Promise<void>
+  }
+
+  /** Story packs: several characters, their world and scenes to start from, in one file (see src/main/packs.ts). */
+  packs: {
+    list(): Promise<StoryPack[]>
+    /** Reads a pack file. Nothing is added yet; a pack the user already has comes back as theirs. */
+    open(path: string): Promise<StoryPack>
+    /** Adds these members of a pack to the user's characters, and the pack to the library. */
+    add(id: string, keys: string[]): Promise<StoryPack>
+    /** Saves a pack made in the app. `cover`: a PNG picture, null for none, left out when it has not changed. */
+    save(draft: PackDraft, cover?: Uint8Array | null): Promise<StoryPack>
+    /** Saves the pack as a file where the user chooses. False when cancelled. */
+    share(id: string): Promise<boolean>
+    /** Takes the pack out of the library. Its characters stay, unless `withCharacters`: they are then deleted as `characters.delete` does. */
+    remove(id: string, withCharacters: boolean): Promise<void>
+    /** Opens a scene: the chat it opened already when the user wrote in it, unless `fresh`; a new one otherwise. */
+    play(id: string, sceneId: string, fresh?: boolean): Promise<{ characterId: string; chatId: string }>
+    /** Opens a chat with one member alone, as the pack has them: the last one, or a new one. */
+    playAlone(id: string, key: string): Promise<{ characterId: string; chatId: string }>
+    /** Has the model write the first message of a scene, to be read with readScene(). Works like `characters.write`. */
+    writeScene(request: WriteSceneRequest): Promise<WriteCharacterOutcome>
+    /** The main colour of a member's picture. */
+    color(id: string, key: string): Promise<PictureColor | null>
+  }
+
   scenarios: {
     /** The ready-to-play scenarios the app comes with. */
     list(): Promise<Scenario[]>
@@ -210,7 +248,8 @@ export interface SillyApi {
     list(characterId: string): Promise<ChatSummary[]>
     open(chatId: string): Promise<ChatMessage[]>
     /** Starts a chat that opens with the character's greeting. */
-    create(characterId: string): Promise<OpenedChat>
+    /** `packId`: the story pack the chat belongs to, if any. */
+    create(characterId: string, packId?: string): Promise<OpenedChat>
     delete(chatId: string): Promise<void>
     /**
      * Changes who takes part in a chat, and who answers the user. `members` is the whole
@@ -228,6 +267,8 @@ export interface SillyApi {
     setPlace(chatId: string, place: string): Promise<ChatSummary>
     /** Corrects what a character of the chat is wearing. Empty: not known, their next reply says. */
     setOutfit(chatId: string, characterId: string, outfit: string): Promise<ChatSummary>
+    /** Replaces what the chat's replies are reminded of, after "Something's off". An empty list: nothing any more. */
+    setProblems(chatId: string, problems: ReplyProblem[]): Promise<ChatSummary>
   }
 
   messages: {

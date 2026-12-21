@@ -57,6 +57,7 @@ export const REWRITE_LINES: Record<RewriteKind, string> = {
   feeling: '{{char}} lets it show…',
   dialogue: '{{char}} finds more to say…',
   own: '{{char}} tries again…',
+  fix: '{{char}} takes it from the top…',
 }
 
 export interface WaitingFor {

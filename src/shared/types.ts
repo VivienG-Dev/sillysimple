@@ -42,6 +42,8 @@ export interface Character {
   copyOf?: string
   /** The voice the user gave this character, for each voice service they used. Kept in the card. */
   voices?: Partial<Record<VoiceService, VoiceChoice>>
+  /** The world this character shares with others, by its id. Kept in the card. The world itself may be gone. */
+  worldId?: string
   /** Address of the card's picture, when the card is a .png. */
   portraitUrl?: string
   /** When the last message was exchanged with this character. */
@@ -73,6 +75,102 @@ export type CharacterDraft = Pick<
    * is not touched at all.
    */
   lorebookEntries?: LorebookEntry[]
+  /** The world the character is in; null for none. Left out, the card's is not touched. */
+  worldId?: string | null
+}
+
+/**
+ * A world several characters share: notes like those of a lorebook, written once and known
+ * to everyone in it (see src/main/worlds.ts). A character is in one world at most.
+ */
+export interface World {
+  id: string
+  name: string
+  entries: LorebookEntry[]
+}
+
+/** A world as the editor sends it. */
+export interface WorldDraft {
+  /** Null for a new one. */
+  id: string | null
+  name: string
+  entries: LorebookEntry[]
+  /** Everyone in it, by id: those who are not there yet join it, those left out leave it. */
+  members: string[]
+}
+
+/**
+ * A story pack: several characters, the world they share and scenes to start from, in one
+ * file (see src/core/packs/pack.ts). Its characters become ordinary characters of the
+ * library, played alone like any other; the pack adds the scenes they play together.
+ */
+export interface StoryPack {
+  id: string
+  name: string
+  /** What it is about, in a sentence. */
+  line: string
+  author: string
+  /** Made by the user, from their own characters: it can be edited. */
+  own: boolean
+  /** In the library. False while a file is only being looked at. */
+  added: boolean
+  members: PackMember[]
+  scenes: PackScene[]
+  /** The pack's own notes, when it was made here: everyone knows them in the chats the pack opens, and nowhere else. */
+  notes: LorebookEntry[]
+  worlds: { name: string; /** The pack's own notes, not a world of the library. */ inPack?: boolean; notes: number; /** What some of the notes are about. */ topics: string[]; /** Members who know it, by key. */ members: string[] }[]
+  coverUrl?: string
+}
+
+export interface PackMember {
+  /** Names the member inside the pack: not a character id. */
+  key: string
+  name: string
+  tagline: string
+  portraitUrl?: string
+  /** How many openings of their own they have. */
+  openings: number
+  /** Their first message, as the card has it. */
+  firstMessage: string
+  /** The character of the library this is; null when it was left out, or deleted since. */
+  characterId: string | null
+}
+
+export interface PackScene {
+  id: string
+  title: string
+  /** The message the chat opens on, told by the first of `members`. */
+  text: string
+  /** Keys of the members in it. */
+  members: string[]
+  /** The user has written in the chat this scene opened: it can be gone back to. */
+  started: boolean
+}
+
+/** A pack as it is made in the app. Characters are named by their id. */
+export interface PackDraft {
+  /** Null for a new one. */
+  id: string | null
+  name: string
+  line: string
+  author: string
+  members: string[]
+  /** What everyone in it knows, in this pack only: their cards are not touched. */
+  notes: LorebookEntry[]
+  scenes: { /** Null for a new one. */ id: string | null; title: string; text: string; members: string[] }[]
+}
+
+/** Asks the model for the first message of a scene (see sceneRequest). */
+export interface WriteSceneRequest {
+  /** As for WriteCharacterRequest. */
+  requestId: string
+  title: string
+  /** Who is in it, by id: the first one tells it. */
+  members: string[]
+  /** What everyone in the pack knows. */
+  notes: string[]
+  /** What the other scenes of the pack are called. */
+  others: string[]
 }
 
 /** One note of a lorebook. It is added to the prompt when one of its keys appears in the recent messages. */
@@ -197,6 +295,12 @@ export interface ChatSummary {
   place?: string
   /** What each character of the chat is wearing, as noted after their last reply: character id -> clothes. */
   outfits?: Record<string, string>
+  /** What the user found wrong with replies of this chat, and every reply is now reminded of ("Something's off"). */
+  problems?: ReplyProblem[]
+  /** Opened by a scene of a story pack: the scenario of the character's own card does not apply here. */
+  ownScene?: boolean
+  /** Opened from a story pack: what the pack says they know, they know here. The pack may be gone. */
+  packId?: string
 }
 
 /**
@@ -637,12 +741,20 @@ export interface EngineStatus {
  * chosen by the UI so it can show them right away and keep the same ones after saving.
  */
 /** The ready-made ways to rewrite a reply, and the user's own words ('own'). */
-export type RewriteKind = 'shorter' | 'longer' | 'feeling' | 'dialogue' | 'own'
+export type RewriteKind = 'shorter' | 'longer' | 'feeling' | 'dialogue' | 'own' | 'fix'
 
-/** How the user wants a reply written again. `note`: their own words, for 'own'. */
+/**
+ * What the user finds wrong with a reply, in "Something's off": it speaks for them, it
+ * repeats itself, it is out of character, nothing happens, it is too short or too long.
+ * See src/core/prompt/problems.ts.
+ */
+export type ReplyProblem = 'puppets' | 'repeats' | 'character' | 'passive' | 'short' | 'long'
+
+/** How the user wants a reply written again. `note`: their own words, for 'own'. `problem`: what is wrong, for 'fix'. */
 export interface Rewrite {
   kind: RewriteKind
   note?: string
+  problem?: ReplyProblem
 }
 
 export interface GenerateRequest {
@@ -803,6 +915,8 @@ export interface ReviewedCard {
   loreCount: number
   /** The keywords of those notes, to tell the model what is already covered. */
   loreKeys?: string[]
+  /** Its tags, for the model to keep those that fit when it suggests tags. */
+  tags?: string[]
 }
 
 /** A card as the model reads it for a change asked in words ("Change it", see src/core/cards/changeCard.ts). */

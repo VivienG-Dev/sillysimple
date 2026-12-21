@@ -4,6 +4,8 @@ import { pathToFileURL } from 'node:url'
 import { app, BrowserWindow, net, protocol, safeStorage, shell } from 'electron'
 import { IPC, PORTRAIT_SCHEME } from '@shared/ipc'
 import { initCharacters, portraitFile } from './characters'
+import { initPacks, packPicture } from './packs'
+import { initWorlds } from './worlds'
 import { openSwappableDatabase } from './chatDatabase'
 import { senseModel, senseSupported } from '@core/engine/models'
 import { createEngine } from './engine'
@@ -121,6 +123,8 @@ void app.whenReady().then(async () => {
   // Everything the user owns lives in the app's data folder (see README).
   const dataFolder = app.getPath('userData')
   await initCharacters(join(dataFolder, 'characters'))
+  initWorlds(join(dataFolder, 'worlds'))
+  initPacks(join(dataFolder, 'packs'))
   // The scenarios come with the app: beside it once packaged, at the root of the project before.
   initScenarios(app.isPackaged ? join(process.resourcesPath, 'scenarios') : join(app.getAppPath(), 'scenarios'))
   const db = openSwappableDatabase(join(dataFolder, 'chats.db'))
@@ -133,6 +137,12 @@ void app.whenReady().then(async () => {
       const address = webAddressOf(url.pathname)
       if (!address || !(await getSettings()).appearance.webMedia) return new Response(null, { status: 404 })
       return fetchWebMedia(address, request.headers.get('range'))
+    }
+    if (url.host === 'pack') {
+      // Someone in a story pack, or its cover: read out of the pack's file.
+      const [pack = '', key = ''] = url.pathname.slice(1).split('/').map(decodeURIComponent)
+      const picture = await packPicture(pack, key)
+      return picture ? new Response(Buffer.from(picture), { headers: { 'content-type': 'image/png' } }) : new Response(null, { status: 404 })
     }
     // The version in the address only serves to show a new picture at once: there is one file.
     const id = decodeURIComponent(url.pathname.slice(1))

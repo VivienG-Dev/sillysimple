@@ -1,7 +1,7 @@
 <script setup lang="ts">
-import { Check, ChevronLeft, ChevronRight, Copy, CornerDownRight, LoaderCircle, Pencil, RefreshCw, Trash2, Volume2, WandSparkles } from '@lucide/vue'
+import { Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerDownRight, LoaderCircle, Pencil, RefreshCw, Trash2, Volume2, WandSparkles, X } from '@lucide/vue'
 import { motion } from 'motion-v'
-import type { ChatMessage, ChatRole, Rewrite, RewriteKind, SceneDirection } from '@shared/types'
+import type { ChatMessage, ChatRole, ReplyProblem, Rewrite, RewriteKind, SceneDirection } from '@shared/types'
 import { lineAt, WAITING_STEP } from '@core/mood/waiting'
 
 // One message. Used both for saved messages and for the reply being written (`streaming`).
@@ -35,6 +35,10 @@ const props = defineProps<{
   /** The reply was cut short by the length limit and the model can write the rest of it. */
   canContinue?: boolean
   canDelete?: boolean
+  /** What the chat already keeps to, after "Something's off": shown there, to be taken back. */
+  problems?: readonly ReplyProblem[]
+  /** This reply was just put right: what was wrong with it. */
+  fixed?: ReplyProblem
   /** A reply is being generated: nothing can be changed meanwhile. */
   busy?: boolean
   /**
@@ -51,6 +55,8 @@ const emit = defineEmits<{
   regenerate: []
   /** Write this reply again, changed the way the user asks. */
   rewrite: [how: Rewrite]
+  /** The chat no longer has to keep to this. */
+  dropProblem: [problem: ReplyProblem]
   /** Write the rest of this reply, which was cut short. */
   continue: []
   /** Show the version at this index. */
@@ -167,6 +173,7 @@ const rewriteInput = ref<HTMLInputElement | null>(null)
 
 async function toggleRewrite(): Promise<void> {
   rewriteOpen.value = !rewriteOpen.value
+  offOpen.value = false
   if (rewriteOpen.value) {
     await nextTick()
     rewriteInput.value?.focus()
@@ -176,8 +183,24 @@ async function toggleRewrite(): Promise<void> {
 function askRewrite(how: Rewrite): void {
   if (props.busy) return
   rewriteOpen.value = false
+  offOpen.value = false
   rewriteNote.value = ''
   emit('rewrite', how)
+}
+
+// --- "Something's off" -------------------------------------------------------------
+// For whoever feels a reply is wrong and does not know what to ask for: they say what
+// bothers them, and the app does the rest (see src/core/prompt/problems.ts).
+
+const offOpen = ref(false)
+const offPanel = ref<HTMLElement | null>(null)
+
+async function toggleOff(): Promise<void> {
+  offOpen.value = !offOpen.value
+  rewriteOpen.value = false
+  if (!offOpen.value) return
+  await nextTick()
+  offPanel.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
 }
 
 function submitOwnRewrite(): void {
@@ -189,7 +212,9 @@ function submitOwnRewrite(): void {
 watch(
   () => props.canRegenerate && !props.streaming,
   (can) => {
-    if (!can) rewriteOpen.value = false
+    if (can) return
+    rewriteOpen.value = false
+    offOpen.value = false
   },
 )
 
@@ -320,6 +345,19 @@ function nextSwipe(): void {
           >
             <WandSparkles :size="13" :stroke-width="2.2" />Rewrite
           </button>
+          <!-- Something is wrong with it, and the user need not know what to ask for -->
+          <button
+            v-if="canRegenerate && !streaming"
+            type="button"
+            class="continue"
+            :class="{ open: offOpen }"
+            title="Say what bothers you in this reply, and it is put right"
+            :aria-expanded="offOpen"
+            :disabled="busy"
+            @click="toggleOff"
+          >
+            <CircleHelp :size="13" :stroke-width="2.2" />Something's off
+          </button>
           <!-- The reply ran into the length limit: it stops in the middle of something. -->
           <button
             v-if="canContinue && !streaming"
@@ -359,6 +397,47 @@ function nextSwipe(): void {
             </form>
           </div>
         </Transition>
+        <Transition name="rewrite">
+          <div v-if="offOpen && canRegenerate && !streaming" ref="offPanel" class="off" role="group" aria-label="What is wrong with this reply?" @keydown.esc="offOpen = false">
+            <p class="off-title">What's wrong with this reply?</p>
+            <div class="off-choices">
+              <button
+                v-for="choice in PROBLEM_CHOICES"
+                :key="choice.id"
+                type="button"
+                class="off-choice"
+                :disabled="busy"
+                @click="askRewrite({ kind: 'fix', problem: choice.id })"
+              >
+                <component :is="choice.icon" :size="15" :stroke-width="2" />
+                <span class="off-text">
+                  <span class="off-label">{{ choice.label }}</span>
+                  <span class="off-hint">{{ choice.hint }}</span>
+                </span>
+              </button>
+            </div>
+            <p class="off-foot">It is written again, and the chat keeps to it. This version stays: go back with the arrows.</p>
+          </div>
+        </Transition>
+        <!-- What was done, and what the chat keeps to from now on -->
+        <p v-if="fixed && !streaming" class="fixed" role="status">
+          <Check :size="13" :stroke-width="2.6" />{{ problemChoice(fixed).done }}
+        </p>
+        <div v-if="problems?.length && canRegenerate && !streaming && (offOpen || fixed)" class="kept">
+          <span>This chat keeps to:</span>
+          <span v-for="problem in problems" :key="problem" class="kept-item">
+            {{ problemChoice(problem).kept }}
+            <button
+              type="button"
+              :aria-label="`Stop keeping to: ${problemChoice(problem).kept}`"
+              title="Stop keeping to this"
+              :disabled="busy"
+              @click="emit('dropProblem', problem)"
+            >
+              <X :size="11" :stroke-width="2.6" />
+            </button>
+          </span>
+        </div>
         <p v-if="voiceProblem" class="voice-problem" role="alert">{{ voiceProblem }}</p>
       </template>
     </div>
@@ -789,6 +868,108 @@ function nextSwipe(): void {
 }
 .rewrite-go:disabled {
   opacity: 0.4;
+}
+/* "Something's off": what is wrong, said the way one would say it. */
+.off {
+  max-width: 560px;
+  margin-top: 10px;
+  padding: 12px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+.off-title {
+  margin: 0 4px 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+.off-choices {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 4px;
+}
+.off-choice {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 9px 10px;
+  background: transparent;
+  border: none;
+  border-radius: var(--radius-md);
+  text-align: left;
+  color: var(--text-soft);
+}
+.off-choice svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--accent-soft);
+}
+.off-choice:hover:not(:disabled),
+.off-choice:focus-visible {
+  background: var(--bg-button);
+  color: var(--text);
+}
+.off-text {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+.off-label {
+  font-size: 13px;
+  font-weight: 600;
+}
+.off-hint,
+.off-foot {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+.off-foot {
+  margin: 8px 4px 0;
+}
+.fixed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 10px;
+  font-size: 12.5px;
+  color: var(--success-text);
+}
+.kept {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.kept-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 24px;
+  padding: 0 4px 0 10px;
+  background: var(--bg-button);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-pill);
+  color: var(--text-soft);
+}
+.kept-item button {
+  display: grid;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+.kept-item button:hover:not(:disabled) {
+  background: var(--bg-selected);
+  color: var(--text);
 }
 .rewrite-enter-active,
 .rewrite-leave-active {

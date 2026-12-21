@@ -133,6 +133,7 @@ describe('having the model write the missing part', () => {
   it('asks for the right part for each piece of advice', () => {
     expect(fixSections('greeting-missing')).toEqual(['FIRST MESSAGE'])
     expect(fixSections('greeting-single')).toEqual(['SECOND GREETING'])
+    expect(fixSections('greeting-another')).toEqual(['SECOND GREETING'])
     expect(fixSections('description-short')).toEqual(['DESCRIPTION'])
     expect(fixSections('examples-missing')).toEqual(['EXAMPLE DIALOGUE'])
     // Every piece of advice with a button has something for the model to write, and the others none.
@@ -153,5 +154,55 @@ describe('having the model write the missing part', () => {
     expect(readWrittenCard('### LORE\nsister, Lise: Her sister runs a bookshop.').lore).toHaveLength(1)
     expect(sectionGuide('SECOND GREETING')).toBe('Another opening message, as long, for a different situation or mood.')
     expect(sectionGuide('NAME')).toBe("The character's name only.")
+  })
+})
+
+describe('one more opening, asked for from the Greetings tab', () => {
+  const card: ReviewedCard = {
+    name: 'Mara',
+    tagline: '',
+    description: 'A lighthouse keeper.',
+    personality: '',
+    scenario: '',
+    exampleMessages: '',
+    firstMessage: 'The storm is at the shutters.',
+    alternateGreetings: ['A calm morning on the rocks.', '  '],
+    loreCount: 0,
+  }
+
+  it('is never given as advice', () => {
+    expect(reviewCard(card).map((tip) => tip.id)).not.toContain('greeting-another')
+  })
+
+  it('shows the model the openings the card has, so it writes another', () => {
+    const asked = improveRequest(card, 'greeting-another')![1]!.content
+    expect(asked).toContain('A calm morning on the rocks.')
+    expect(asked).toContain('none of the openings above')
+  })
+})
+
+describe('tags, asked for beside the tags field', () => {
+  const card: ReviewedCard = {
+    name: 'Mara',
+    tagline: 'Keeper of the light',
+    description: 'A lighthouse keeper on a stormy coast.',
+    personality: '',
+    scenario: '',
+    exampleMessages: '',
+    firstMessage: 'The storm is at the shutters.',
+    alternateGreetings: [],
+    loreCount: 0,
+    tags: ['Mystery'],
+  }
+
+  it('asks for the TAGS part and shows the tags the card has', () => {
+    expect(fixSections('tags')).toEqual(['TAGS'])
+    const asked = improveRequest(card, 'tags')!
+    expect(asked[0]!.content).toContain('### TAGS')
+    expect(asked[1]!.content).toContain('Tags: Mystery')
+  })
+
+  it('is never given as advice', () => {
+    expect(reviewCard(card).map((tip) => tip.id)).not.toContain('tags')
   })
 })

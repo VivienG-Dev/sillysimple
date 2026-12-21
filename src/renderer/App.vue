@@ -21,6 +21,8 @@ useCharacterColors()
     <ConfirmDialog />
     <!-- The guided tour of the chat screen, started with useTour() -->
     <AppTour />
+    <!-- "Mara is saved": short messages, shown with useToast() -->
+    <AppToast />
   </MotionConfig>
 </template>
 

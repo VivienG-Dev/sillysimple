@@ -18,6 +18,7 @@ declare module 'vue' {
     AppSidebar: typeof import('./../components/AppSidebar.vue')['default']
     AppSlider: typeof import('./../components/AppSlider.vue')['default']
     AppTitleBar: typeof import('./../components/AppTitleBar.vue')['default']
+    AppToast: typeof import('./../components/AppToast.vue')['default']
     AppTour: typeof import('./../components/AppTour.vue')['default']
     CardAdvice: typeof import('./../components/CardAdvice.vue')['default']
     CardChange: typeof import('./../components/CardChange.vue')['default']
@@ -39,11 +40,13 @@ declare module 'vue' {
     LorebookEditor: typeof import('./../components/LorebookEditor.vue')['default']
     MascotGuide: typeof import('./../components/MascotGuide.vue')['default']
     MoodEmote: typeof import('./../components/MoodEmote.vue')['default']
+    PackStrip: typeof import('./../components/PackStrip.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SceneBar: typeof import('./../components/SceneBar.vue')['default']
     SegmentedControl: typeof import('./../components/SegmentedControl.vue')['default']
     UpdateButton: typeof import('./../components/UpdateButton.vue')['default']
     VoicePicker: typeof import('./../components/VoicePicker.vue')['default']
+    WorldEditor: typeof import('./../components/WorldEditor.vue')['default']
   }
 }

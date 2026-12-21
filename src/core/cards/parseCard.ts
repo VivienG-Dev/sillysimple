@@ -1,4 +1,4 @@
-import type { CardCreator, Character, CharacterDraft, Lorebook, LorebookEntry, VoiceChoice, VoiceService } from '@shared/types'
+import type { CardCreator, Character, CharacterDraft, Lorebook, LorebookEntry, VoiceChoice, VoiceService, World } from '@shared/types'
 import { readCardFromPng } from './png'
 
 // Reads and writes character cards in the formats SillyTavern, TavernAI and chub.ai use:
@@ -67,6 +67,7 @@ export function parseCard(json: unknown): CardFields {
     ...(favoriteOf(json) && { favorite: true }),
     ...voicesOf(data),
     ...copyOfOf(data),
+    ...worldIdOf(data),
   }
 }
 
@@ -90,6 +91,60 @@ export function applyCopyOf(json: unknown, original: string): Record<string, unk
   const own = isRecord(extensions['sillysimple']) ? extensions['sillysimple'] : {}
   data['extensions'] = { ...extensions, sillysimple: { ...own, copyOf: original.trim().slice(0, 80) } }
   return card
+}
+
+/** The world the character shares with others: the app's own mark, under `extensions.sillysimple.world`. */
+function worldIdOf(data: Record<string, unknown>): { worldId?: string } {
+  const extensions = isRecord(data['extensions']) ? data['extensions'] : {}
+  const own = isRecord(extensions['sillysimple']) ? extensions['sillysimple'] : {}
+  const id = text(own['world']).trim()
+  return id ? { worldId: id } : {}
+}
+
+/** Returns the card `json` in the world `worldId`, or in none. Nothing else in it changes. */
+export function applyWorld(json: unknown, worldId: string | null): Record<string, unknown> {
+  const card = isRecord(json) ? (structuredClone(json) as Record<string, unknown>) : {}
+  const data = isRecord(card['data']) ? card['data'] : card
+  const extensions = isRecord(data['extensions']) ? data['extensions'] : {}
+  const { world: _was, ...own } = isRecord(extensions['sillysimple']) ? extensions['sillysimple'] : {}
+  data['extensions'] = { ...extensions, sillysimple: { ...own, ...(worldId && { world: worldId }) } }
+  return card
+}
+
+/**
+ * The card as it goes into a story pack: without what only concerns the person who made
+ * the pack (their favourite mark, the voices they chose, the world as their app names it).
+ */
+export function withoutPersonalMarks(json: unknown): Record<string, unknown> {
+  const card = applyFavorite(applyWorld(json, null), false)
+  const data = isRecord(card['data']) ? card['data'] : card
+  const extensions = isRecord(data['extensions']) ? data['extensions'] : {}
+  const { voices: _voices, ...own } = isRecord(extensions['sillysimple']) ? extensions['sillysimple'] : {}
+  data['extensions'] = { ...extensions, sillysimple: own }
+  return card
+}
+
+/**
+ * The card as it leaves the app: the notes of its world go into its own lorebook, after
+ * its own, so that it says as much in SillyTavern as it does here.
+ */
+export function withWorldInside(json: unknown, entries: LorebookEntry[]): Record<string, unknown> {
+  const card = applyWorld(json, null)
+  const data = isRecord(card['data']) ? card['data'] : card
+  const own = parseLorebook(data['character_book'])?.entries ?? []
+  data['character_book'] = applyLorebook(data['character_book'], [...own, ...entries.map((entry) => ({ ...entry, source: null }))])
+  return card
+}
+
+/** Reads a world's file: a lorebook with a name, in the layout cards use. Null when it is not one. */
+export function parseWorld(id: string, json: unknown): World | null {
+  if (!isRecord(json) || !('entries' in json)) return null
+  return { id, name: text(json['name']).trim() || id, entries: parseLorebook(json)?.entries ?? [] }
+}
+
+/** What to write in a world's file. `json`: what the file holds now, kept where the app shows nothing of it. */
+export function worldFile(json: unknown, name: string, entries: LorebookEntry[]): Record<string, unknown> {
+  return { ...applyLorebook(isRecord(json) ? json : { extensions: {} }, entries), name: name.trim() }
 }
 
 /**
@@ -227,6 +282,11 @@ export function applyDraft(json: unknown, draft: CharacterDraft): Record<string,
   if (draft.creatorName !== undefined) {
     data['creator'] = draft.creatorName.trim().slice(0, 80)
     if ('creator' in card) card['creator'] = data['creator']
+  }
+
+  if (draft.worldId !== undefined) {
+    const { world: _was, ...kept } = (data['extensions'] as Record<string, Record<string, unknown>>)['sillysimple']!
+    data['extensions'] = { ...(data['extensions'] as object), sillysimple: { ...kept, ...(draft.worldId && { world: draft.worldId }) } }
   }
 
   if (draft.lorebookEntries) data['character_book'] = applyLorebook(data['character_book'], draft.lorebookEntries)

@@ -47,7 +47,9 @@ describe('chats', () => {
 
   it('deletes a chat together with its messages', () => {
     const db = openChatDatabase(':memory:')
+    expect(db.createChat('other', null, [], { ownScene: true, packId: 'pack-0001' })).toMatchObject({ ownScene: true, packId: 'pack-0001' })
     const kept = db.createChat('elara', message('assistant', 'Kept'))
+    expect([kept.ownScene, kept.packId]).toEqual([undefined, undefined])
     const removed = db.createChat('elara', message('assistant', 'Removed'))
     db.addMessage(removed.id, message('user', 'Bye'))
 

@@ -26,6 +26,9 @@ function onClick(event: MouseEvent): void {
     <form v-if="pending" class="box" @submit.prevent="answer(true)">
       <h2 class="title-serif">{{ pending.title }}</h2>
       <p>{{ pending.message }}</p>
+      <label v-if="pending.option" class="option">
+        <input v-model="pending.option.checked" type="checkbox" />{{ pending.option.label }}
+      </label>
       <div class="actions">
         <!-- Cancel is first and focused: pressing Enter by reflex must not delete anything -->
         <button type="button" class="btn" autofocus @click="answer(false)">Cancel</button>
@@ -61,6 +64,17 @@ h2 {
 p {
   color: var(--text-muted);
   line-height: 1.55;
+}
+
+.option {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  line-height: 1.45;
+}
+.option input {
+  margin: 2px 0 0;
+  accent-color: var(--accent);
 }
 
 .actions {

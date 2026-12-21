@@ -50,7 +50,7 @@ async function onPicturePicked(event: Event): Promise<void> {
   try {
     await settingsStore.setBackground(file)
   } catch (error) {
-    pictureProblem.value = error instanceof Error ? error.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, '') : String(error)
+    pictureProblem.value = describeError(error)
   } finally {
     choosing.value = false
   }

@@ -11,6 +11,7 @@ declare global {
   const EffectScope: typeof import('vue').EffectScope
   const GUIDE: typeof import('../composables/useGuide').GUIDE
   const PERSONA_COLORS: typeof import('../utils/avatar').PERSONA_COLORS
+  const PROBLEM_CHOICES: typeof import('../utils/problems').PROBLEM_CHOICES
   const SCENE_DIRECTIONS: typeof import('../utils/directions').SCENE_DIRECTIONS
   const acceptHMRUpdate: typeof import('pinia').acceptHMRUpdate
   const avatarColors: typeof import('../utils/avatar').avatarColors
@@ -24,6 +25,7 @@ declare global {
   const defineComponent: typeof import('vue').defineComponent
   const definePage: typeof import('vue-router/experimental').definePage
   const defineStore: typeof import('pinia').defineStore
+  const describeError: typeof import('../utils/errors').describeError
   const deviceName: typeof import('../utils/platform').deviceName
   const directionChoice: typeof import('../utils/directions').directionChoice
   const effectScope: typeof import('vue').effectScope
@@ -48,6 +50,7 @@ declare global {
   const isReadonly: typeof import('vue').isReadonly
   const isRef: typeof import('vue').isRef
   const isShallow: typeof import('vue').isShallow
+  const isWrittenEntry: typeof import('../utils/lore').isWrittenEntry
   const mapActions: typeof import('pinia').mapActions
   const mapGetters: typeof import('pinia').mapGetters
   const mapState: typeof import('pinia').mapState
@@ -75,6 +78,7 @@ declare global {
   const pictureColorOf: typeof import('../composables/useCharacterTints').pictureColorOf
   const pictureToBackground: typeof import('../utils/image').pictureToBackground
   const pictureToPng: typeof import('../utils/image').pictureToPng
+  const problemChoice: typeof import('../utils/problems').problemChoice
   const provide: typeof import('vue').provide
   const reactive: typeof import('vue').reactive
   const readonly: typeof import('vue').readonly
@@ -112,6 +116,7 @@ declare global {
   const useId: typeof import('vue').useId
   const useModel: typeof import('vue').useModel
   const useMoodsStore: typeof import('../stores/moods').useMoodsStore
+  const usePacksStore: typeof import('../stores/packs').usePacksStore
   const useRoute: typeof import('vue-router').useRoute
   const useRouter: typeof import('vue-router').useRouter
   const useSettingsStore: typeof import('../stores/settings').useSettingsStore
@@ -119,13 +124,16 @@ declare global {
   const useSpeakerColors: typeof import('../composables/useSpeakerColors').useSpeakerColors
   const useStickToBottom: typeof import('../composables/useStickToBottom').useStickToBottom
   const useTemplateRef: typeof import('vue').useTemplateRef
+  const useToast: typeof import('../composables/useToast').useToast
   const useTour: typeof import('../composables/useTour').useTour
   const useUpdatesStore: typeof import('../stores/updates').useUpdatesStore
   const useVoiceStore: typeof import('../stores/voice').useVoiceStore
+  const useWorldsStore: typeof import('../stores/worlds').useWorldsStore
   const watch: typeof import('vue').watch
   const watchEffect: typeof import('vue').watchEffect
   const watchPostEffect: typeof import('vue').watchPostEffect
   const watchSyncEffect: typeof import('vue').watchSyncEffect
+  const worldDraftOf: typeof import('../utils/lore').worldDraftOf
 }
 // for type re-export
 declare global {
@@ -144,6 +152,9 @@ declare global {
   // @ts-ignore
   export type { DirectionChoice } from '../utils/directions'
   import('../utils/directions')
+  // @ts-ignore
+  export type { ProblemChoice } from '../utils/problems'
+  import('../utils/problems')
 }
 
 // for vue template auto import
@@ -154,6 +165,7 @@ declare module 'vue' {
     readonly EffectScope: UnwrapRef<typeof import('vue')['EffectScope']>
     readonly GUIDE: UnwrapRef<typeof import('../composables/useGuide')['GUIDE']>
     readonly PERSONA_COLORS: UnwrapRef<typeof import('../utils/avatar')['PERSONA_COLORS']>
+    readonly PROBLEM_CHOICES: UnwrapRef<typeof import('../utils/problems')['PROBLEM_CHOICES']>
     readonly SCENE_DIRECTIONS: UnwrapRef<typeof import('../utils/directions')['SCENE_DIRECTIONS']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly avatarColors: UnwrapRef<typeof import('../utils/avatar')['avatarColors']>
@@ -167,6 +179,7 @@ declare module 'vue' {
     readonly defineComponent: UnwrapRef<typeof import('vue')['defineComponent']>
     readonly definePage: UnwrapRef<typeof import('vue-router/experimental')['definePage']>
     readonly defineStore: UnwrapRef<typeof import('pinia')['defineStore']>
+    readonly describeError: UnwrapRef<typeof import('../utils/errors')['describeError']>
     readonly deviceName: UnwrapRef<typeof import('../utils/platform')['deviceName']>
     readonly directionChoice: UnwrapRef<typeof import('../utils/directions')['directionChoice']>
     readonly effectScope: UnwrapRef<typeof import('vue')['effectScope']>
@@ -191,6 +204,7 @@ declare module 'vue' {
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
     readonly isRef: UnwrapRef<typeof import('vue')['isRef']>
     readonly isShallow: UnwrapRef<typeof import('vue')['isShallow']>
+    readonly isWrittenEntry: UnwrapRef<typeof import('../utils/lore')['isWrittenEntry']>
     readonly mapActions: UnwrapRef<typeof import('pinia')['mapActions']>
     readonly mapGetters: UnwrapRef<typeof import('pinia')['mapGetters']>
     readonly mapState: UnwrapRef<typeof import('pinia')['mapState']>
@@ -218,6 +232,7 @@ declare module 'vue' {
     readonly pictureColorOf: UnwrapRef<typeof import('../composables/useCharacterTints')['pictureColorOf']>
     readonly pictureToBackground: UnwrapRef<typeof import('../utils/image')['pictureToBackground']>
     readonly pictureToPng: UnwrapRef<typeof import('../utils/image')['pictureToPng']>
+    readonly problemChoice: UnwrapRef<typeof import('../utils/problems')['problemChoice']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
@@ -255,6 +270,7 @@ declare module 'vue' {
     readonly useId: UnwrapRef<typeof import('vue')['useId']>
     readonly useModel: UnwrapRef<typeof import('vue')['useModel']>
     readonly useMoodsStore: UnwrapRef<typeof import('../stores/moods')['useMoodsStore']>
+    readonly usePacksStore: UnwrapRef<typeof import('../stores/packs')['usePacksStore']>
     readonly useRoute: UnwrapRef<typeof import('vue-router')['useRoute']>
     readonly useRouter: UnwrapRef<typeof import('vue-router')['useRouter']>
     readonly useSettingsStore: UnwrapRef<typeof import('../stores/settings')['useSettingsStore']>
@@ -262,12 +278,15 @@ declare module 'vue' {
     readonly useSpeakerColors: UnwrapRef<typeof import('../composables/useSpeakerColors')['useSpeakerColors']>
     readonly useStickToBottom: UnwrapRef<typeof import('../composables/useStickToBottom')['useStickToBottom']>
     readonly useTemplateRef: UnwrapRef<typeof import('vue')['useTemplateRef']>
+    readonly useToast: UnwrapRef<typeof import('../composables/useToast')['useToast']>
     readonly useTour: UnwrapRef<typeof import('../composables/useTour')['useTour']>
     readonly useUpdatesStore: UnwrapRef<typeof import('../stores/updates')['useUpdatesStore']>
     readonly useVoiceStore: UnwrapRef<typeof import('../stores/voice')['useVoiceStore']>
+    readonly useWorldsStore: UnwrapRef<typeof import('../stores/worlds')['useWorldsStore']>
     readonly watch: UnwrapRef<typeof import('vue')['watch']>
     readonly watchEffect: UnwrapRef<typeof import('vue')['watchEffect']>
     readonly watchPostEffect: UnwrapRef<typeof import('vue')['watchPostEffect']>
     readonly watchSyncEffect: UnwrapRef<typeof import('vue')['watchSyncEffect']>
+    readonly worldDraftOf: UnwrapRef<typeof import('../utils/lore')['worldDraftOf']>
   }
 }

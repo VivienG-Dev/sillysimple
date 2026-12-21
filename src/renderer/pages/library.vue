@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { CopyPlus, Heart, MessageCircle, Pencil, Play, Plus, Search, Trash2, Upload, UserRoundPlus } from '@lucide/vue'
+import { BookOpen, CopyPlus, Heart, MessageCircle, Pencil, Play, Plus, Search, Trash2, Upload, UserRoundPlus } from '@lucide/vue'
 import { applyMacros } from '@core/prompt/macros'
-import type { Character, ImportResult, Scenario } from '@shared/types'
+import { PACK_EXTENSION } from '@core/packs/pack'
+import type { Character, ImportResult, Scenario, StoryPack } from '@shared/types'
 
 // The library: every character as a card. Clicking one opens its chat.
 // Cards are imported by dropping files anywhere on the page, or with the Import button.
@@ -12,6 +13,7 @@ const router = useRouter()
 const charactersStore = useCharactersStore()
 const settingsStore = useSettingsStore()
 const chatStore = useChatStore()
+const packsStore = usePacksStore()
 const { confirm } = useConfirm()
 const characterEditor = useCharacterEditor()
 
@@ -163,11 +165,29 @@ const lastImport = ref<ImportResult | null>(null)
 async function importFiles(files: File[]): Promise<void> {
   if (files.length === 0 || importing.value) return
   importing.value = true
+  lastImport.value = null
+  problem.value = ''
   try {
-    lastImport.value = await charactersStore.importFiles(files)
+    const cards = files.filter((file) => !isPack(file))
+    if (cards.length > 0) lastImport.value = await charactersStore.importFiles(cards)
+    // A story pack opens on its page, where its characters are chosen. One at a time.
+    const pack = files.find(isPack)
+    if (pack) await router.push(`/packs/${(await packsStore.openFile(pack)).id}`)
+  } catch (error) {
+    problem.value = describeError(error)
   } finally {
     importing.value = false
   }
+}
+
+/** A pack that went through a website or a mail may come back as a .zip, which it is. */
+const isPack = (file: File): boolean => new RegExp(`\\.(${PACK_EXTENSION}|zip)$`, 'i').test(file.name)
+
+/** "Maren, Ham and 2 others" */
+function whoIsIn(pack: StoryPack): string {
+  const names = pack.members.map((member) => member.name)
+  if (names.length <= 3) return names.join(', ')
+  return `${names.slice(0, 2).join(', ')} and ${names.length - 2} others`
 }
 
 function onFilesPicked(event: Event): void {
@@ -216,7 +236,16 @@ function onDrop(event: DragEvent): void {
           </span>
         </div>
         <button type="button" class="btn" :disabled="importing" @click="fileInput?.click()">
-          <Upload :size="14" :stroke-width="2" />Import cards
+          <Upload :size="14" :stroke-width="2" />Import
+        </button>
+        <button
+          type="button"
+          class="btn"
+          :disabled="charactersStore.characters.length < 2"
+          :title="charactersStore.characters.length < 2 ? 'You need at least two characters' : 'Several of your characters, their world and scenes to play together'"
+          @click="router.push('/packs/make')"
+        >
+          <BookOpen :size="14" :stroke-width="2" />Make a story pack
         </button>
         <button type="button" class="btn btn-primary" @click="characterEditor.open(null)">
           <Plus :size="14" :stroke-width="2" />New character
@@ -225,7 +254,7 @@ function onDrop(event: DragEvent): void {
           ref="fileInput"
           class="sr-only"
           type="file"
-          accept=".png,.json"
+          :accept="`.png,.json,.zip,.${PACK_EXTENSION}`"
           multiple
           tabindex="-1"
           aria-hidden="true"
@@ -297,6 +326,23 @@ function onDrop(event: DragEvent): void {
         </button>
       </section>
 
+      <section v-if="packsStore.packs.length > 0" class="ready" aria-labelledby="packs-title">
+        <div class="ready-heading">
+          <h2 id="packs-title">Story packs</h2>
+          <span class="count">Characters who share a story. Play them together, or each one alone.</span>
+        </div>
+        <div class="packs">
+          <button v-for="pack in packsStore.packs" :key="pack.id" type="button" class="pack" @click="router.push(`/packs/${pack.id}`)">
+            <PackStrip class="pack-face" :pack="pack" :letters="24" />
+            <span class="pack-body">
+              <span class="card-name">{{ pack.name }}</span>
+              <span class="card-tagline">{{ pack.line || whoIsIn(pack) }}</span>
+              <span class="pack-extras">{{ pack.members.length }} characters{{ pack.scenes.length > 0 ? `, ${pack.scenes.length} ${pack.scenes.length === 1 ? 'scene' : 'scenes'}` : '' }}</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
       <div class="filters">
         <label class="search">
           <Search :size="14" :stroke-width="2" />
@@ -326,9 +372,9 @@ function onDrop(event: DragEvent): void {
           @click="fileInput?.click()"
         >
           <span class="import-icon"><Upload :size="20" :stroke-width="1.8" /></span>
-          <span class="import-title">{{ dragDepth > 0 ? 'Drop to import' : 'Drop character cards here' }}</span>
+          <span class="import-title">{{ dragDepth > 0 ? 'Drop to import' : 'Drop cards or a story pack here' }}</span>
           <span class="import-click">or click to choose files</span>
-          <span class="import-text">PNG or JSON · SillyTavern, TavernAI and chub.ai cards, V2 &amp; V3</span>
+          <span class="import-text">PNG or JSON · SillyTavern, TavernAI and chub.ai cards, V2 &amp; V3, and story packs</span>
         </button>
 
         <div v-for="character in visibleCharacters" :key="character.id" class="card" :style="tintOf(character.id)">
@@ -569,6 +615,49 @@ h2 {
   gap: 6px;
 }
 .scenario-openings {
+  font-size: 12px;
+  color: var(--text-faint);
+}
+
+.packs {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
+  gap: 16px;
+}
+.pack {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  background: var(--bg-card);
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius-xl);
+  overflow: hidden;
+  text-align: left;
+  transition:
+    border-color 0.12s,
+    transform 0.12s;
+}
+.pack:hover {
+  border-color: var(--border-hover);
+  transform: translateY(-2px);
+}
+.pack-face {
+  height: 130px;
+}
+.pack-body {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 12px 14px 13px;
+}
+.pack-body .card-tagline {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+}
+.pack-extras {
   font-size: 12px;
   color: var(--text-faint);
 }

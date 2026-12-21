@@ -8,6 +8,21 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### New
 
+- **Something's off.** A button under the last reply says what is wrong with it in one click:
+  it speaks for you, it repeats itself, it's out of character, nothing happens, too short,
+  too long. The reply is written again without that, the first version stays one arrow away,
+  and the rest of the chat keeps to it. What the chat keeps to is shown under the reply,
+  and goes away with its ×.
+- **Story packs.** Several characters, the world they share and scenes to play together, in one
+  file. *Make a story pack*, in the library, asks three things: who is in it, what they all
+  know (in this pack only: their cards are not changed), how it can start; the model can write a scene. Keep it for yourself or *Share* it:
+  whoever gets the file drops it in their library, leaves out whom they like, and plays.
+  Each character becomes an ordinary one, with their own openings, to play alone or together.
+- **Shared worlds.** Characters who live in the same place can share what they know of it.
+  In the *Lorebook* of a character, *Shared world* creates one: give it a name, choose who
+  is in it, write its places and events once. Change a note, and it changes for everyone.
+  A note a character already has moves there with *Share with other characters*. Each
+  character is still played on their own, and an exported card takes its world's notes along.
 - **Choose how many openings.** *Describe your character* has an *Openings* row: *Auto* (two,
   or as many as the idea asks) or 1 to 5, the first message included. No need to write
   "with three greetings" in the idea any more.
@@ -51,6 +66,15 @@ What changes from one version of SillySimple to the next. The installers are on
   line saying what it does. The row of buttons above the box is gone.
 - **The picture behind the chat fills the window**, behind the character list and the
   character's panel and up under the title bar, instead of stopping at the chat's edges.
+- **One more greeting, whenever you like.** In the editor's *Greetings* tab, *Write one for
+  me* has the model write another way to begin, different from the ones the character
+  already has. As many times as you like, for a new character as for one you have; *Undo*
+  takes the last one back. (The advice on a card only ever offered a second one.)
+- **Tags from the card.** *Suggest*, beside the tags in the editor, has the model write tags
+  from the rest of the card (the kind of story, the setting, the mood), keeping those that
+  fit. *Undo* puts back the tags there were.
+- **Saving is seen.** *Save* and *Create character* turn into a green *Saved* with a tick,
+  the editor fades out, and a short message says the character is saved (or ready).
 - **Earlier chats in a proper menu.** The chat's header lists your chats with the character
   in a menu of the app's own (date, number of messages), instead of the system's list.
 

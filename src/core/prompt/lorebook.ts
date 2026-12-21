@@ -1,4 +1,4 @@
-import type { Lorebook, LorebookEntry } from '@shared/types'
+import type { Character, Lorebook, LorebookEntry, World } from '@shared/types'
 import { estimateTokens } from './context'
 import { applyMacros, type MacroContext } from './macros'
 
@@ -17,6 +17,30 @@ export interface ActiveLore {
   before: string[]
   /** Entry texts to place after it. */
   after: string[]
+}
+
+/** Takes the notes of a world below every note of a character's own, in the order of both. */
+const BELOW_OWN = 1_000_000
+
+/**
+ * The character with the notes of their world beside their own, for a reply. A note of
+ * the world is called like any other; when there is not room for all, the character's own
+ * stay first. A limit the card sets on its lorebook holds for its own notes, not the world's.
+ */
+export function withWorld<T extends Pick<Character, 'lorebook'>>(character: T, world: Pick<World, 'name' | 'entries'> | null): T {
+  if (!world || world.entries.length === 0) return character
+  const own = character.lorebook
+  const shared = world.entries.map((entry) => ({ ...entry, insertionOrder: entry.insertionOrder - BELOW_OWN }))
+  const size = shared.reduce((total, entry) => total + estimateTokens(entry.content), 0)
+  return {
+    ...character,
+    lorebook: {
+      name: own?.name || world.name,
+      scanDepth: own?.scanDepth ?? null,
+      tokenBudget: own?.tokenBudget == null ? null : own.tokenBudget + size,
+      entries: [...(own?.entries ?? []), ...shared],
+    },
+  }
 }
 
 export interface LoreOptions {

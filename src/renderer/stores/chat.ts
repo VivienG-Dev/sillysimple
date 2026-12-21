@@ -1,4 +1,4 @@
-import type { Character, ChatMember, ChatMessage, ChatOutcome, ChatSummary, GenerateRequest, Rewrite, RewriteKind, SceneDirection, TurnMode } from '@shared/types'
+import type { Character, ChatMember, ChatMessage, ChatOutcome, ChatSummary, GenerateRequest, ReplyProblem, Rewrite, RewriteKind, SceneDirection, TurnMode } from '@shared/types'
 
 // The conversation on screen. The main process owns the saved copy (SQLite):
 // this store loads a chat from it, and mirrors what changes while the app is open.
@@ -316,12 +316,22 @@ export const useChatStore = defineStore('chat', () => {
     if (thisLoad === latestLoad) show(chats.value, chatId, opened)
   }
 
+  /** Shows this chat of this character, whoever was on screen before. */
+  async function goTo(characterId: string, chatId: string): Promise<void> {
+    charactersStore.select(characterId)
+    await nextTick() // Selecting opens their latest chat: this one, asked for after it, wins.
+    const thisLoad = ++latestLoad
+    const [list, opened] = await Promise.all([window.api.chats.list(characterId), window.api.chats.open(chatId)])
+    if (thisLoad === latestLoad) show(list, chatId, opened)
+  }
+
+  /** A chat of a story pack is followed by another one of that pack. */
   async function startNew(): Promise<void> {
     const characterId = charactersStore.activeId
     if (!characterId || !canStartNew.value) return
 
     const thisLoad = ++latestLoad
-    const created = await window.api.chats.create(characterId)
+    const created = await window.api.chats.create(characterId, activeChat.value?.packId)
     if (thisLoad === latestLoad) show([created.chat, ...chats.value], created.chat.id, created.messages)
   }
 
@@ -440,7 +450,27 @@ export const useChatStore = defineStore('chat', () => {
    */
   async function rewrite(how: Rewrite): Promise<void> {
     const chatId = activeChatId.value
-    if (canRegenerate.value && chatId) await generate(chatId, { newSwipe: true, rewrite: toPlain(how) })
+    if (!canRegenerate.value || !chatId) return
+    const messageId = messages.value.at(-1)!.id
+    const status = await generate(chatId, { newSwipe: true, rewrite: toPlain(how) })
+    if (status === 'done' && how.problem) lastFix.value = { chatId, messageId, problem: how.problem }
+  }
+
+  // --- "Something's off" -------------------------------------------------------------
+  // What the user found wrong with a reply: it is written again (see rewrite), and the
+  // chat keeps to it until they take it back (see src/core/prompt/problems.ts).
+
+  /** What the replies of the chat on screen are reminded of. */
+  const problems = computed<ReplyProblem[]>(() => activeChat.value?.problems ?? [])
+  /** The reply that was just put right, to say what was done. Gone with the next one. */
+  const lastFix = ref<{ chatId: string; messageId: string; problem: ReplyProblem } | null>(null)
+
+  async function dropProblem(problem: ReplyProblem): Promise<void> {
+    const chat = activeChat.value
+    if (!chat) return
+    const saved = await window.api.chats.setProblems(chat.id, problems.value.filter((item) => item !== problem))
+    chats.value = chats.value.map((item) => (item.id === saved.id ? saved : item))
+    if (lastFix.value?.problem === problem) lastFix.value = null
   }
 
   /** Has the model write the rest of the last reply, which was cut short, in the same message. */
@@ -500,6 +530,7 @@ export const useChatStore = defineStore('chat', () => {
     const written = options.continueReply ? redone!.content : ''
 
     error.value = null
+    lastFix.value = null
     lookingAt.value = null // The panel goes back to following whoever speaks.
     // Another version of a reply follows the direction the reply was written under.
     const direction = options.newSwipe ? redone?.direction : options.direction
@@ -530,6 +561,7 @@ export const useChatStore = defineStore('chat', () => {
 
   return {
     chats,
+    activeChat,
     activeChatId,
     messages,
     isBusy,
@@ -538,6 +570,9 @@ export const useChatStore = defineStore('chat', () => {
     activeError,
     canRegenerate,
     rewrite,
+    problems,
+    lastFix,
+    dropProblem,
     canContinue,
     canRetry,
     canStartNew,
@@ -564,6 +599,7 @@ export const useChatStore = defineStore('chat', () => {
     openChat,
     reload,
     startNew,
+    goTo,
     deleteChat,
     editMessage,
     deleteMessage,

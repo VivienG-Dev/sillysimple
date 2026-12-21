@@ -112,18 +112,28 @@ describe('backups', () => {
 
   it('brings everything back on another computer', async () => {
     const original = dataFolder('the lighthouse secret')
+    mkdirSync(join(original.folder, 'packs'))
+    writeFileSync(join(original.folder, 'packs', 'pack-0001.json'), '{}')
+    writeFileSync(join(original.folder, 'packs', 'pack-0001.storypack'), 'zip')
+    writeFileSync(join(original.folder, 'packs', 'notes.txt'), 'not a pack')
+    mkdirSync(join(original.folder, 'worlds'))
+    writeFileSync(join(original.folder, 'worlds', 'cinder-sea-1.json'), '{"name":"Cinder Sea","entries":[]}')
     const file = await backupOf(original)
     original.db.close()
 
     // Another data folder, with other things in it.
     const other = dataFolder('something else entirely')
     writeFileSync(join(other.folder, 'characters', 'mara.json'), '{"name":"Mara"}')
+    mkdirSync(join(other.folder, 'worlds'))
+    writeFileSync(join(other.folder, 'worlds', 'old-sea-1.json'), '{"name":"Old sea","entries":[]}')
 
     const staging = join(other.folder, 'restore-staging')
     await extractBackup(file, staging)
     await other.db.swap(() => replaceData(other.folder, staging))
 
     expect(readdirSync(join(other.folder, 'characters')).sort()).toEqual(['elara.json', 'quill.png'])
+    expect(readdirSync(join(other.folder, 'worlds'))).toEqual(['cinder-sea-1.json'])
+    expect(readdirSync(join(other.folder, 'packs')).sort()).toEqual(['pack-0001.json', 'pack-0001.storypack'])
     expect(JSON.parse(readFileSync(join(other.folder, 'settings.json'), 'utf8'))).toMatchObject({ onboardingDone: true })
     expect(readFileSync(join(other.folder, 'keys.json'), 'utf8')).toContain('openrouter') // Keys are not touched.
     const [chat] = other.db.listChats('elara')

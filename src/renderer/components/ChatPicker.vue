@@ -14,6 +14,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ pick: [id: string] }>()
 
+const packsStore = usePacksStore()
 const open = ref(false)
 const root = ref<HTMLElement | null>(null)
 const button = ref<HTMLButtonElement | null>(null)
@@ -22,7 +23,9 @@ onClickOutside(root, () => (open.value = false))
 const active = computed(() => props.chats.find((chat) => chat.id === props.activeId) ?? null)
 
 function countOf(chat: ChatSummary): string {
-  return chat.messageCount <= 1 ? 'Not started yet' : `${chat.messageCount} messages`
+  const count = chat.messageCount <= 1 ? 'Not started yet' : `${chat.messageCount} messages`
+  const pack = chat.packId && packsStore.find(chat.packId)
+  return pack ? `${pack.name}, ${count.toLowerCase()}` : count
 }
 
 async function toggle(): Promise<void> {

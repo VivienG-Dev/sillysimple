@@ -33,6 +33,19 @@ export const IPC = {
   windowColor: 'window:color',
   charactersDelete: 'characters:delete',
   charactersExport: 'characters:export',
+  worldsList: 'worlds:list',
+  worldsSave: 'worlds:save',
+  worldsRemove: 'worlds:remove',
+  packsList: 'packs:list',
+  packsOpen: 'packs:open',
+  packsAdd: 'packs:add',
+  packsSave: 'packs:save',
+  packsShare: 'packs:share',
+  packsRemove: 'packs:remove',
+  packsPlay: 'packs:play',
+  packsPlayAlone: 'packs:play-alone',
+  packsWriteScene: 'packs:write-scene',
+  packsColor: 'packs:color',
   scenariosList: 'scenarios:list',
   scenariosPlay: 'scenarios:play',
   authorsList: 'authors:list',
@@ -45,6 +58,7 @@ export const IPC = {
   chatsSetStory: 'chats:set-story',
   chatsSetPlace: 'chats:set-place',
   chatsSetOutfit: 'chats:set-outfit',
+  chatsSetProblems: 'chats:set-problems',
   messagesEdit: 'messages:edit',
   messagesDelete: 'messages:delete',
   messagesSelectSwipe: 'messages:select-swipe',
@@ -76,6 +90,7 @@ export const IPC = {
  *   card://portrait/<character id>   a card's picture
  *   card://background/<version>      the user's own chat background
  *   card://scenario/<scenario id>    the picture of a ready-to-play scenario
+ *   card://pack/<pack id>/<key>    the picture of someone in a story pack, or its cover (key "cover")
  *   card://author/<author id>        the picture of a partner author
  *   card://author-banner/<author id> the banner across the top of their page
  *   card://web/<https address>       a picture or a sound a message brings from the web (fetched by the main process)

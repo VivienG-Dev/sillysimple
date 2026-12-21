@@ -1,7 +1,8 @@
 import { DatabaseSync } from 'node:sqlite'
 import { isDirection } from '@core/prompt/direction'
 import type { Kept } from '@core/prompt/place'
-import type { ChatMember, ChatMemory, ChatMessage, ChatSummary, TurnMode } from '@shared/types'
+import { cleanProblems } from '@core/prompt/problems'
+import type { ChatMember, ChatMemory, ChatMessage, ChatSummary, ReplyProblem, TurnMode } from '@shared/types'
 
 // Conversations live in one SQLite file (chats.db in the app's data folder).
 // `node:sqlite` is built into Node, so there is no native module to compile.
@@ -21,7 +22,7 @@ export interface ChatDatabase {
    * Starts a chat with its first message, the character's greeting (null when the card has none).
    * `alternatives` are the card's other greetings: they become versions of that first message.
    */
-  createChat(characterId: string, greeting: ChatMessage | null, alternatives?: string[]): ChatSummary
+  createChat(characterId: string, greeting: ChatMessage | null, alternatives?: string[], from?: { packId?: string; ownScene?: boolean }): ChatSummary
   /**
    * Gives a chat nothing was said in yet the greetings its character has now. `was`: the
    * greetings the character had before, the main one first. The chat is only changed when
@@ -78,6 +79,8 @@ export interface ChatDatabase {
   /** What a character of the chat is wearing, as far as the app knows. Null when nothing was noted. */
   outfitOf(chatId: string, characterId: string): Kept | null
   setOutfit(chatId: string, characterId: string, outfit: Kept): ChatSummary | null
+  /** Replaces what the user found wrong with the chat's replies, which each reply is reminded of. */
+  setProblems(chatId: string, problems: ReplyProblem[]): ChatSummary | null
   /** How many of the chat's first messages the model has read for the story note and the user's tastes. */
   noticedCount(chatId: string): number
   setNoticedCount(chatId: string, count: number): void
@@ -229,11 +232,25 @@ const MIGRATIONS = [
   `
   ALTER TABLE chats ADD COLUMN outfits TEXT;
   `,
+  // "Something's off": what the user found wrong with the replies of a chat, a JSON list of
+  // problems (see src/core/prompt/problems.ts). NULL = nothing.
+  `
+  ALTER TABLE chats ADD COLUMN problems TEXT;
+  `,
+  // A chat opened by a scene of a story pack: that scene is where it starts, so the
+  // scenario of the character's own card does not apply to it. 0 = an ordinary chat.
+  `
+  ALTER TABLE chats ADD COLUMN own_scene INTEGER NOT NULL DEFAULT 0;
+  `,
+  // The story pack a chat was opened from, for the notes of that pack to be known in it.
+  `
+  ALTER TABLE chats ADD COLUMN pack_id TEXT;
+  `,
 ]
 
 const CHAT_COLUMNS = `
   chats.id, chats.character_id, chats.created_at, chats.updated_at,
-  chats.guests, chats.owner_quiet, chats.turn_mode, chats.memory, chats.memory_count, chats.story_note, chats.place, chats.outfits,
+  chats.guests, chats.owner_quiet, chats.turn_mode, chats.memory, chats.memory_count, chats.story_note, chats.place, chats.outfits, chats.problems, chats.own_scene, chats.pack_id,
   (SELECT COUNT(*) FROM messages WHERE messages.chat_id = chats.id) AS message_count
 `
 
@@ -244,7 +261,7 @@ export function openChatDatabase(file: string): ChatDatabase {
   db.exec('PRAGMA journal_mode = WAL') // Survives a crash in the middle of a write.
   migrate(db)
 
-  const insertChat = db.prepare('INSERT INTO chats (id, character_id, created_at, updated_at) VALUES (?, ?, ?, ?)')
+  const insertChat = db.prepare('INSERT INTO chats (id, character_id, created_at, updated_at, own_scene, pack_id) VALUES (?, ?, ?, ?, ?, ?)')
   const selectChat = db.prepare(`SELECT ${CHAT_COLUMNS} FROM chats WHERE id = ?`)
   const selectChats = db.prepare(
     `SELECT ${CHAT_COLUMNS} FROM chats WHERE character_id = ? ORDER BY updated_at DESC, created_at DESC`,
@@ -263,6 +280,7 @@ export function openChatDatabase(file: string): ChatDatabase {
   const updatePlace = db.prepare('UPDATE chats SET place = ?, place_before = ?, place_message = ? WHERE id = ?')
   const selectOutfits = db.prepare('SELECT outfits FROM chats WHERE id = ?')
   const updateOutfits = db.prepare('UPDATE chats SET outfits = ? WHERE id = ?')
+  const updateProblems = db.prepare('UPDATE chats SET problems = ? WHERE id = ?')
   const selectNoticed = db.prepare('SELECT noticed_count FROM chats WHERE id = ?')
   const updateNoticed = db.prepare('UPDATE chats SET noticed_count = ? WHERE id = ?')
   const countBefore = db.prepare('SELECT COUNT(*) AS total FROM messages WHERE chat_id = ? AND position < ?')
@@ -329,13 +347,13 @@ export function openChatDatabase(file: string): ChatDatabase {
   }
 
   return {
-    createChat(characterId, greeting, alternatives = []) {
+    createChat(characterId, greeting, alternatives = [], from = {}) {
       const id = crypto.randomUUID()
       const createdAt = greeting?.createdAt ?? Date.now()
       // Both rows or neither: a chat must never lose its greeting halfway.
       db.exec('BEGIN')
       try {
-        insertChat.run(id, characterId, createdAt, createdAt)
+        insertChat.run(id, characterId, createdAt, createdAt, from.ownScene ? 1 : 0, from.packId ?? null)
         if (greeting) {
           addMessage(id, greeting)
           if (alternatives.length > 0) {
@@ -519,6 +537,13 @@ export function openChatDatabase(file: string): ChatDatabase {
       return row ? toSummary(row) : null
     },
 
+    setProblems(chatId, problems) {
+      const kept = cleanProblems(problems)
+      updateProblems.run(kept.length > 0 ? JSON.stringify(kept) : null, chatId)
+      const row = selectChat.get(chatId)
+      return row ? toSummary(row) : null
+    },
+
     noticedCount: (chatId) => Number(selectNoticed.get(chatId)?.['noticed_count'] ?? 0),
 
     setNoticedCount(chatId, count) {
@@ -598,6 +623,16 @@ function outfitsOf(column: unknown): Record<string, Kept> {
   }
 }
 
+/** The column `problems` as it was written. Anything else: nothing. */
+function problemsOf(column: unknown): ReplyProblem[] {
+  if (typeof column !== 'string' || !column) return []
+  try {
+    return cleanProblems(JSON.parse(column))
+  } catch {
+    return []
+  }
+}
+
 /** What each character wears now, for the page: character id -> clothes. Undefined when nothing is known. */
 function wornNow(column: unknown): Record<string, string> | undefined {
   const worn = Object.entries(outfitsOf(column)).flatMap(([characterId, kept]) => (kept.now ? [[characterId, kept.now] as const] : []))
@@ -619,6 +654,9 @@ function toSummary(row: Row): ChatSummary {
     }),
     ...(typeof row['story_note'] === 'string' && row['story_note'] && { story: row['story_note'] }),
     ...(typeof row['place'] === 'string' && row['place'] && { place: row['place'] }),
+    ...(problemsOf(row['problems']).length > 0 && { problems: problemsOf(row['problems']) }),
+    ...(row['own_scene'] === 1 && { ownScene: true }),
+    ...(typeof row['pack_id'] === 'string' && { packId: row['pack_id'] }),
     ...(wornNow(row['outfits']) && { outfits: wornNow(row['outfits']) }),
   }
 }

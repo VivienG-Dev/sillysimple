@@ -1,4 +1,5 @@
 import type { Rewrite, RewriteKind } from '@shared/types'
+import { isReplyProblem, problemRequest } from './problems'
 import { replyWords } from './replyLength'
 
 // Writing a reply again, the way the user asks (Vivien, 15 October: "la régénération
@@ -14,7 +15,7 @@ import { replyWords } from './replyLength'
 // The length is said in the note, not in the system prompt, which stays the same from one
 // reply to the next (a local server can then reuse what it already read of it).
 
-export const REWRITE_KINDS: readonly RewriteKind[] = ['shorter', 'longer', 'feeling', 'dialogue', 'own']
+export const REWRITE_KINDS: readonly RewriteKind[] = ['shorter', 'longer', 'feeling', 'dialogue', 'own', 'fix']
 
 /** The user's own words are cut to this many characters: a request, not a second chat. */
 export const NOTE_LIMIT = 300
@@ -23,8 +24,9 @@ export const SHOWN_LIMIT = 6000
 
 export function isRewrite(value: unknown): value is Rewrite {
   if (!value || typeof value !== 'object') return false
-  const { kind, note } = value as Rewrite
+  const { kind, note, problem } = value as Rewrite
   if (!REWRITE_KINDS.includes(kind)) return false
+  if (kind === 'fix') return isReplyProblem(problem)
   if (kind === 'own') return typeof note === 'string' && note.trim().length > 0
   return note === undefined || typeof note === 'string'
 }
@@ -48,6 +50,12 @@ export function rewriteWords(kind: RewriteKind, shownWords: number, maxTokens: n
   return null
 }
 
+/** A reply found too short or too long is a matter of length, like "Longer" and "Shorter". */
+export function lengthKind(rewrite: Rewrite): RewriteKind {
+  if (rewrite.kind !== 'fix') return rewrite.kind
+  return rewrite.problem === 'short' ? 'longer' : rewrite.problem === 'long' ? 'shorter' : 'fix'
+}
+
 /** The length limit for the new version, in tokens: room enough for what it is asked to be. */
 export function rewriteMaxTokens(kind: RewriteKind, shownWords: number, maxTokens: number): number {
   const words = rewriteWords(kind, shownWords, maxTokens)
@@ -59,6 +67,8 @@ export function rewriteMaxTokens(kind: RewriteKind, shownWords: number, maxToken
 /** What is asked, completing "{{user}} wants it written again: …". */
 function asked(rewrite: Rewrite, words: number | null): string {
   switch (rewrite.kind) {
+    case 'fix': // Said in its own way: see rewriteCue.
+      return ''
     case 'shorter':
       return `shorter, about ${words} words. Keep what matters most and drop the rest.`
     case 'longer':
@@ -79,11 +89,19 @@ export function cleanNote(note: string): string {
 
 /**
  * The note that asks for the rewrite. `shown`: the version on screen. `{{char}}` and
- * `{{user}}` are filled in by the caller.
+ * `{{user}}` are filled in by the caller. `earlier`: the character's replies before it,
+ * to say what it repeats when that is what is wrong.
  */
-export function rewriteCue(rewrite: Rewrite, shown: string, maxTokens: number): string {
+export function rewriteCue(rewrite: Rewrite, shown: string, maxTokens: number, earlier: readonly string[] = []): string {
   const text = shown.trim()
   const quoted = text.length > SHOWN_LIMIT ? `${text.slice(0, SHOWN_LIMIT).trimEnd()} […]` : text
+  if (rewrite.kind === 'fix' && rewrite.problem) {
+    return (
+      `[{{char}} already answered this. Here is that reply:\n<<<\n${quoted}\n>>>\n` +
+      `${problemRequest(rewrite.problem, text, earlier, maxTokens)} ` +
+      "Write only the new reply, as {{char}}. Do not write {{user}}'s words or actions, and do not mention this note.]"
+    )
+  }
   const words = rewriteWords(rewrite.kind, countWords(text), maxTokens)
   const keep =
     rewrite.kind === 'own'

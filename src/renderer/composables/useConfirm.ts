@@ -10,6 +10,8 @@ export interface ConfirmRequest {
   message: string
   /** What the button that goes ahead says, e.g. "Delete chat". */
   confirmLabel: string
+  /** Something more that can be ticked. `checked` says, once answered, whether it was. */
+  option?: { label: string; checked: boolean }
 }
 
 interface PendingConfirm extends ConfirmRequest {

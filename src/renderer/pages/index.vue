@@ -48,7 +48,8 @@ watch(
 )
 
 const scenario = computed(() =>
-  character.value
+  // A scene of a story pack takes its place: the card's own would contradict it.
+  character.value && !chatStore.activeChat?.ownScene
     ? applyMacros(readableScenario(character.value.scenario), { char: character.value.name, user: settingsStore.persona.name })
     : '',
 )
@@ -219,6 +220,13 @@ async function deleteMessage(row: Row): Promise<void> {
   if (confirmed) await chatStore.deleteMessage(row.id)
 }
 
+/** Under the name: who else is there, and the story pack the chat comes from. */
+const packsStore = usePacksStore()
+const underName = computed(() => {
+  const pack = packsStore.find(chatStore.activeChat?.packId ?? '')
+  return pack ? `In ${pack.name}${sceneCaption.value ? `, ${sceneCaption.value}` : ''}` : sceneCaption.value
+})
+
 const scroller = ref<HTMLElement | null>(null)
 // The announcement of new tags takes room above the message box: it counts as a change too.
 useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.text, chatStore.activeChatId, chatStore.noticed])
@@ -233,7 +241,7 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
       <header class="header drag">
         <div class="heading">
           <span class="name">{{ character.name }}</span>
-          <span class="tagline">{{ sceneCaption || character.tagline }}</span>
+          <span class="tagline">{{ underName || character.tagline }}</span>
         </div>
 
         <!-- Earlier chats with this character. Shown once there is more than one. -->
@@ -314,12 +322,15 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
             :can-regenerate="row.id === lastReplyId"
             :can-continue="chatStore.canContinue && row.id === chatStore.messages.at(-1)?.id"
             :can-delete="row.id !== greetingId"
+            :problems="chatStore.problems"
+            :fixed="chatStore.lastFix?.messageId === row.id ? chatStore.lastFix.problem : undefined"
             :busy="chatStore.isBusy"
             :voice="voiceStore.enabled && row.role === 'assistant' && !row.streaming ? voiceStore.stateOf(voiceStore.messageKey(row.id)) : undefined"
             :voice-problem="voiceStore.problem?.key === voiceStore.messageKey(row.id) ? voiceStore.problem.message : undefined"
             @speak="voiceStore.toggleMessage(row.id, row.content, speakerOf(row) ?? character)"
             @regenerate="chatStore.regenerate()"
             @rewrite="(how) => chatStore.rewrite(how)"
+            @drop-problem="(problem) => chatStore.dropProblem(problem)"
             @continue="chatStore.continueReply()"
             @swipe="(index) => chatStore.selectSwipe(row.id, index)"
             @edit="(content) => chatStore.editMessage(row.id, content)"

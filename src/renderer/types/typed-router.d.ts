@@ -59,6 +59,20 @@ declare module 'vue-router/auto-routes' {
       Record<never, never>,
       | never
     >,
+    '/packs/[id]': RouteRecordInfo<
+      '/packs/[id]',
+      '/packs/:id',
+      { id: ParamValue<true> },
+      { id: ParamValue<false> },
+      | never
+    >,
+    '/packs/make': RouteRecordInfo<
+      '/packs/make',
+      '/packs/make',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
     '/settings': RouteRecordInfo<
       '/settings',
       '/settings',
@@ -169,6 +183,22 @@ declare module 'vue-router/auto-routes' {
     'pages/onboarding.vue': {
       routes:
         | '/onboarding'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'pages/packs/[id].vue': {
+      routes:
+        | '/packs/[id]'
+      views:
+        | never
+      pathParamNames:
+        | 'id'
+    }
+    'pages/packs/make.vue': {
+      routes:
+        | '/packs/make'
       views:
         | never
       pathParamNames:

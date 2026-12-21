@@ -24,6 +24,8 @@ const props = defineProps<{
 const emit = defineEmits<{
   /** What has been read so far. `finished`: the model is done (or was stopped). */
   written: [card: WrittenCard, finished: boolean]
+  /** The character whose story the new one belongs to was chosen, or taken back. */
+  story: [source: Character | null]
 }>()
 
 /** True while the model writes: the editor's fields must be left alone meanwhile. */
@@ -39,6 +41,8 @@ const idea = ref('')
 // facts. Set when the editor is opened from a character, or picked here.
 const charactersStore = useCharactersStore()
 const inStory = ref<Character | null>(props.inStory ?? null)
+// The editor puts the new character in the world of that story, when it has one.
+watch(inStory, (source) => emit('story', source))
 const choosingStory = ref(false)
 const storyChoices = computed(() => [...charactersStore.characters].sort((a, b) => a.name.localeCompare(b.name)))
 // How many openings (the first message and the other greetings), chosen with a click.

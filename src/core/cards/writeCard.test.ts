@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { cardReplyTokens, cardRequest, CARD_REPLY_TOKENS, formatOf, isRichIdea, isGreeting, readWrittenCard, storyOf } from './writeCard'
+import { MAX_IDEA_LENGTH, cardReplyTokens, cardRequest, CARD_REPLY_TOKENS, formatOf, isRichIdea, isGreeting, readWrittenCard, storyOf } from './writeCard'
 
 const ANSWER = `### NAME
 Mara Venn
@@ -61,7 +61,8 @@ describe('the request sent to the model', () => {
   })
 
   it('cuts an idea that is far too long', () => {
-    expect(cardRequest('x'.repeat(5000))[1]?.content.length).toBeLessThan(2100)
+    const long = cardRequest('x'.repeat(MAX_IDEA_LENGTH * 2))[1]!.content
+    expect(long.match(/x/g)!.length).toBeLessThanOrEqual(MAX_IDEA_LENGTH + 10)
   })
 })
 

@@ -72,6 +72,25 @@ const api: SillyApi = {
     export: (id) => ipcRenderer.invoke(IPC.charactersExport, id),
   },
 
+  worlds: {
+    list: () => ipcRenderer.invoke(IPC.worldsList),
+    save: (draft) => ipcRenderer.invoke(IPC.worldsSave, draft),
+    remove: (id) => ipcRenderer.invoke(IPC.worldsRemove, id),
+  },
+
+  packs: {
+    list: () => ipcRenderer.invoke(IPC.packsList),
+    open: (path) => ipcRenderer.invoke(IPC.packsOpen, path),
+    add: (id, keys) => ipcRenderer.invoke(IPC.packsAdd, id, keys),
+    save: (draft, cover) => ipcRenderer.invoke(IPC.packsSave, draft, cover),
+    share: (id) => ipcRenderer.invoke(IPC.packsShare, id),
+    remove: (id, withCharacters) => ipcRenderer.invoke(IPC.packsRemove, id, withCharacters),
+    play: (id, sceneId, fresh) => ipcRenderer.invoke(IPC.packsPlay, id, sceneId, fresh),
+    playAlone: (id, key) => ipcRenderer.invoke(IPC.packsPlayAlone, id, key),
+    writeScene: (request) => ipcRenderer.invoke(IPC.packsWriteScene, request),
+    color: (id, key) => ipcRenderer.invoke(IPC.packsColor, id, key),
+  },
+
   scenarios: {
     list: () => ipcRenderer.invoke(IPC.scenariosList),
     play: (id) => ipcRenderer.invoke(IPC.scenariosPlay, id),
@@ -83,13 +102,14 @@ const api: SillyApi = {
   chats: {
     list: (characterId) => ipcRenderer.invoke(IPC.chatsList, characterId),
     open: (chatId) => ipcRenderer.invoke(IPC.chatsOpen, chatId),
-    create: (characterId) => ipcRenderer.invoke(IPC.chatsCreate, characterId),
+    create: (characterId, packId) => ipcRenderer.invoke(IPC.chatsCreate, characterId, packId),
     delete: (chatId) => ipcRenderer.invoke(IPC.chatsDelete, chatId),
     setScene: (chatId, scene) => ipcRenderer.invoke(IPC.chatsSetScene, chatId, scene),
     setMemory: (chatId, summary) => ipcRenderer.invoke(IPC.chatsSetMemory, chatId, summary),
     setStory: (chatId, note) => ipcRenderer.invoke(IPC.chatsSetStory, chatId, note),
     setPlace: (chatId, place) => ipcRenderer.invoke(IPC.chatsSetPlace, chatId, place),
     setOutfit: (chatId, characterId, outfit) => ipcRenderer.invoke(IPC.chatsSetOutfit, chatId, characterId, outfit),
+    setProblems: (chatId, problems) => ipcRenderer.invoke(IPC.chatsSetProblems, chatId, problems),
   },
 
   messages: {

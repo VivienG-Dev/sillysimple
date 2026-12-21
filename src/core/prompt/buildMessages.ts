@@ -1,4 +1,4 @@
-import type { Character, ChatRole, Persona, Rewrite, SceneDirection } from '@shared/types'
+import type { Character, ChatRole, Persona, ReplyProblem, Rewrite, SceneDirection } from '@shared/types'
 import { activateLorebook } from './lorebook'
 import { directionCue, GO_ON_CUE, OPEN_CUE } from './direction'
 import { applyMacros } from './macros'
@@ -6,6 +6,7 @@ import { memorySection } from './memory'
 import { NARRATION_NOTE } from './narration'
 import { storySection, tastesSection, type Tastes } from './notice'
 import { steadyNote } from './place'
+import { problemsNote } from './problems'
 import { recallNote, type Recalled } from './recall'
 import { rewriteCue } from './rewrite'
 import { CONTINUE_CUE, lengthInstruction } from './replyLength'
@@ -66,6 +67,8 @@ export interface BuildMessagesInput {
   loreByMeaning?: ReadonlySet<number>
   /** Old messages of the chat no longer in `history`, brought back because the chat returns to them (see recall.ts). */
   recalled?: readonly Recalled[]
+  /** What the user found wrong with replies of this chat: said again in each request (see problems.ts). */
+  problems?: readonly ReplyProblem[]
 }
 
 /** The reply length a rewrite measures against when none is given. */
@@ -144,7 +147,7 @@ export function buildMessages(input: BuildMessagesInput): LlmMessage[] {
   // reply was written under, which still holds.
   if (input.rewrite && !input.continuing) {
     const asked = conversation.at(-1)!
-    asked.content = `${asked.content}\n\n${rewriteCue(input.rewrite, input.rewrite.shown, input.replyLength ?? DEFAULT_REPLY_TOKENS)}`
+    asked.content = `${asked.content}\n\n${rewriteCue(input.rewrite, input.rewrite.shown, input.replyLength ?? DEFAULT_REPLY_TOKENS, ownReplies(history, character.id))}`
   }
 
   // Old moments the chat comes back to, word for word: at the end, so that the start of
@@ -168,6 +171,14 @@ export function buildMessages(input: BuildMessagesInput): LlmMessage[] {
     if (note) asked.content = `${asked.content}\n\n${note}`
   }
 
+  // What the user found wrong with the replies of this chat, last of all. The rest of a
+  // reply that was cut short only has to end it.
+  const kept = input.continuing ? '' : problemsNote(input.problems ?? [])
+  if (kept) {
+    const asked = conversation.at(-1)!
+    asked.content = `${asked.content}\n\n${kept}`
+  }
+
   const messages: LlmMessage[] = [
     { role: 'system', content: system },
     ...conversation.map((message) => ({ role: message.role, content: fill(message.content) })),
@@ -181,6 +192,13 @@ export function buildMessages(input: BuildMessagesInput): LlmMessage[] {
   if (reminder && last?.role === 'user') last.content = `${last.content}\n\n${reminder}`
 
   return messages
+}
+
+/** What the character who speaks said so far. A reply without a character on record is taken as theirs. */
+function ownReplies(history: SceneMessage[], characterId: string): string[] {
+  return history
+    .filter((message) => message.role === 'assistant' && (message.characterId ?? characterId) === characterId)
+    .map((message) => message.content)
 }
 
 /**

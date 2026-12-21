@@ -83,7 +83,7 @@ export function activePersona(settings: Pick<Settings, 'personas' | 'activePerso
 }
 
 /** A blank character, the starting point of "New character". */
-export const EMPTY_CHARACTER: CharacterDraft = {
+export const EMPTY_CHARACTER: Omit<CharacterDraft, 'worldId'> = {
   name: '',
   tagline: '',
   description: '',
