@@ -52,9 +52,11 @@ const sections = [
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
+  margin: var(--float-gap) 0 var(--float-gap) var(--float-gap);
   padding: 0 10px;
-  background: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
 }
 
 /* Breathing room under the window's title bar */
@@ -82,14 +84,14 @@ nav {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 32px;
-  padding: 0 12px;
-  border-radius: var(--radius);
+  height: 34px;
+  padding: 0 14px;
+  border-radius: var(--radius-pill);
   color: var(--text-muted);
-  font-weight: 600;
+  font-weight: 500;
 }
 a.link:hover {
-  background: var(--bg-panel);
+  background: var(--bg-button);
   color: var(--text);
 }
 /* Class added by Vue Router to the link of the current page */

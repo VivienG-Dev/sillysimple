@@ -15,6 +15,7 @@ declare global {
   const acceptHMRUpdate: typeof import('pinia').acceptHMRUpdate
   const avatarColors: typeof import('../utils/avatar').avatarColors
   const cardExtras: typeof import('../utils/format').cardExtras
+  const cardTint: typeof import('../composables/useCharacterTints').cardTint
   const computed: typeof import('vue').computed
   const createApp: typeof import('vue').createApp
   const createPinia: typeof import('pinia').createPinia
@@ -71,6 +72,7 @@ declare global {
   const onUnmounted: typeof import('vue').onUnmounted
   const onUpdated: typeof import('vue').onUpdated
   const onWatcherCleanup: typeof import('vue').onWatcherCleanup
+  const pictureColorOf: typeof import('../composables/useCharacterTints').pictureColorOf
   const pictureToBackground: typeof import('../utils/image').pictureToBackground
   const pictureToPng: typeof import('../utils/image').pictureToPng
   const provide: typeof import('vue').provide
@@ -96,6 +98,7 @@ declare global {
   const unref: typeof import('vue').unref
   const useAttrs: typeof import('vue').useAttrs
   const useAuthors: typeof import('../composables/useAuthors').useAuthors
+  const useCardTints: typeof import('../composables/useCharacterTints').useCardTints
   const useCharacterColors: typeof import('../composables/useCharacterColors').useCharacterColors
   const useCharacterEditor: typeof import('../composables/useCharacterEditor').useCharacterEditor
   const useCharactersStore: typeof import('../stores/characters').useCharactersStore
@@ -155,6 +158,7 @@ declare module 'vue' {
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly avatarColors: UnwrapRef<typeof import('../utils/avatar')['avatarColors']>
     readonly cardExtras: UnwrapRef<typeof import('../utils/format')['cardExtras']>
+    readonly cardTint: UnwrapRef<typeof import('../composables/useCharacterTints')['cardTint']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createPinia: UnwrapRef<typeof import('pinia')['createPinia']>
@@ -211,6 +215,7 @@ declare module 'vue' {
     readonly onUnmounted: UnwrapRef<typeof import('vue')['onUnmounted']>
     readonly onUpdated: UnwrapRef<typeof import('vue')['onUpdated']>
     readonly onWatcherCleanup: UnwrapRef<typeof import('vue')['onWatcherCleanup']>
+    readonly pictureColorOf: UnwrapRef<typeof import('../composables/useCharacterTints')['pictureColorOf']>
     readonly pictureToBackground: UnwrapRef<typeof import('../utils/image')['pictureToBackground']>
     readonly pictureToPng: UnwrapRef<typeof import('../utils/image')['pictureToPng']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
@@ -236,6 +241,7 @@ declare module 'vue' {
     readonly unref: UnwrapRef<typeof import('vue')['unref']>
     readonly useAttrs: UnwrapRef<typeof import('vue')['useAttrs']>
     readonly useAuthors: UnwrapRef<typeof import('../composables/useAuthors')['useAuthors']>
+    readonly useCardTints: UnwrapRef<typeof import('../composables/useCharacterTints')['useCardTints']>
     readonly useCharacterColors: UnwrapRef<typeof import('../composables/useCharacterColors')['useCharacterColors']>
     readonly useCharacterEditor: UnwrapRef<typeof import('../composables/useCharacterEditor')['useCharacterEditor']>
     readonly useCharactersStore: UnwrapRef<typeof import('../stores/characters')['useCharactersStore']>

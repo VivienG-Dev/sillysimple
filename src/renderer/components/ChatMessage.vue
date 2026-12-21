@@ -402,6 +402,12 @@ function nextSwipe(): void {
   font-weight: 700;
   color: var(--speaker, var(--accent-soft));
 }
+/* The character's name in Gloock, like everywhere else; the user's stays in the interface's letters. */
+.message:not(.user) .author {
+  font-family: var(--font-display);
+  font-size: 16px;
+  font-weight: 400;
+}
 /* The stage direction the reply was written under. */
 .directed {
   height: 18px;
@@ -513,7 +519,8 @@ function nextSwipe(): void {
 .prose,
 .editor textarea {
   font-family: var(--font-prose);
-  font-size: 15px;
+  /* Newsreader is small for its size: 17 px reads like 15 px of most serifs */
+  font-size: 17px;
   line-height: 1.6;
   color: var(--text-prose);
 }

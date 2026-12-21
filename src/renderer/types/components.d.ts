@@ -29,6 +29,7 @@ declare module 'vue' {
     ChatBackdrop: typeof import('./../components/ChatBackdrop.vue')['default']
     ChatComposer: typeof import('./../components/ChatComposer.vue')['default']
     ChatMessage: typeof import('./../components/ChatMessage.vue')['default']
+    ChatPicker: typeof import('./../components/ChatPicker.vue')['default']
     ConfirmDialog: typeof import('./../components/ConfirmDialog.vue')['default']
     ConnectionBadge: typeof import('./../components/ConnectionBadge.vue')['default']
     ConnectionPicker: typeof import('./../components/ConnectionPicker.vue')['default']

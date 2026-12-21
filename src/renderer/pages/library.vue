@@ -16,6 +16,9 @@ const { confirm } = useConfirm()
 const characterEditor = useCharacterEditor()
 
 const search = ref('')
+
+/** Each card in its character's colour (see useCharacterTints). */
+const tintOf = useCardTints(() => charactersStore.characters)
 /** Only the characters marked with a heart. */
 const favoritesOnly = ref(false)
 // With no favourite left, the filter would show an empty page with no way to see why.
@@ -328,7 +331,7 @@ function onDrop(event: DragEvent): void {
           <span class="import-text">PNG or JSON · SillyTavern, TavernAI and chub.ai cards, V2 &amp; V3</span>
         </button>
 
-        <div v-for="character in visibleCharacters" :key="character.id" class="card">
+        <div v-for="character in visibleCharacters" :key="character.id" class="card" :style="tintOf(character.id)">
           <button type="button" class="card-open" @click="open(character)">
             <span
               class="card-portrait title-serif"
@@ -424,7 +427,6 @@ function onDrop(event: DragEvent): void {
   align-items: center;
   justify-content: center;
   padding: 0 16px;
-  border-bottom: 1px solid var(--border);
 }
 
 .content {
@@ -477,7 +479,8 @@ function onDrop(event: DragEvent): void {
   font-weight: 600;
 }
 h1 {
-  font-size: 28px;
+  font-size: 40px;
+  line-height: 1.05;
 }
 .count {
   color: var(--text-dim);
@@ -540,7 +543,9 @@ h2 {
 }
 .scenario-body h3 {
   margin: 0;
-  font-size: 16px;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
 }
 .scenario-pitch {
   /* Long pitches are cut after a few lines: the whole story is one click away. */
@@ -588,11 +593,11 @@ h2 {
   align-items: center;
   gap: 8px;
   width: 280px;
-  height: 32px;
-  padding: 0 10px;
-  background: var(--bg-field);
+  height: 38px;
+  padding: 0 16px;
+  background: var(--bg-panel);
   border: 1px solid var(--border-field);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   color: var(--text-faint);
 }
 .search:focus-within {
@@ -664,8 +669,9 @@ h2 {
 
 .card {
   position: relative;
-  background: var(--bg-card);
-  border: 1px solid var(--border-field);
+  /* The --card-* colours are the character's (useCardTints); without them, the app's own. */
+  background: var(--card-bg, var(--bg-card));
+  border: 1px solid var(--card-line, var(--border-field));
   border-radius: var(--radius-xl);
   overflow: hidden;
   transition:
@@ -787,7 +793,7 @@ h2 {
   color: #fff;
 }
 .card:hover {
-  border-color: var(--border-hover);
+  border-color: var(--card-line-hover, var(--border-hover));
   transform: translateY(-2px);
 }
 
@@ -820,13 +826,16 @@ h2 {
   padding: 12px;
 }
 .card-name {
-  font-size: 14px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 18px;
+  font-weight: 400;
+  line-height: 1.2;
+  color: var(--card-name, var(--text));
 }
 .card-tagline {
   font-size: 12px;
   line-height: 1.35;
-  color: var(--text-dim);
+  color: var(--card-text, var(--text-dim));
 }
 .card-tags {
   display: flex;
@@ -874,8 +883,8 @@ h2 {
   max-height: calc(100% - 46px);
   padding: 14px 12px 12px;
   overflow: hidden;
-  background: color-mix(in srgb, var(--bg-card) 94%, transparent);
-  border-top: 1px solid var(--border-hover);
+  background: color-mix(in srgb, var(--card-bg, var(--bg-card)) 94%, transparent);
+  border-top: 1px solid var(--card-line-hover, var(--border-hover));
   backdrop-filter: blur(10px);
   opacity: 0;
   transform: translateY(10px);
@@ -908,7 +917,7 @@ h2 {
 .card-more .card-tagline {
   -webkit-line-clamp: 5;
   line-clamp: 5;
-  color: var(--text-soft);
+  color: var(--card-text, var(--text-soft));
 }
 .card-more .card-tags {
   flex-shrink: 1;

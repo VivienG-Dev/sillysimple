@@ -36,6 +36,24 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### Better
 
+- **A new look.** Rounder and calmer: the character list and the character's panel float
+  beside the chat, buttons are pills, fewer lines. New letters too: Gloock for names and
+  titles, Newsreader for the story, Onest for the rest. They ship with the app.
+- **The library in colour.** Each character's card takes the colour of their picture (or of
+  their initials). *Take the colours from the character* in Appearance turns it off.
+- **A roomier character editor.** Writing or changing a character opens a page beside the
+  character list instead of a small window. *Create character* and *Save* stay at the top;
+  the name, picture, tagline and tags come first; each long text (description, personality,
+  a greeting…) gets one big box of its own, picked from a short list, so a long text reads
+  like a page. *Describe your character* and the advice sit in a column on the right.
+- **One bar to write and to steer.** The message box is a single bar: *Direct the scene*,
+  on its left, opens *More…*, *Something happens*, *Somewhere else* and *Later…*, each with a
+  line saying what it does. The row of buttons above the box is gone.
+- **The picture behind the chat fills the window**, behind the character list and the
+  character's panel and up under the title bar, instead of stopping at the chat's edges.
+- **Earlier chats in a proper menu.** The chat's header lists your chats with the character
+  in a menu of the app's own (date, number of messages), instead of the system's list.
+
 - **A tidier scene at the top of the chat.** The card's scenario was shown as written, in a
   small pill: raw JSON, brackets and quotes included for some cards. It is now shown as a
   short note headed *The scene*, in plain sentences, with *Show all* for a long one. The

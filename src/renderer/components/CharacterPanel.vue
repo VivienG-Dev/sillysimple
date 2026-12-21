@@ -274,7 +274,7 @@ const extras = computed(() => cardExtras(props.character))
     <div class="content">
       <div :key="character.id" class="identity" :class="{ arriving }">
         <div class="identity-text">
-          <h2 class="title-serif name">{{ character.name }}</h2>
+          <h2 class="title-serif name" :class="{ long: character.name.length > 18 }">{{ character.name }}</h2>
           <span class="tagline">{{ character.tagline }}</span>
           <span v-if="character.copyOf" class="version">A changed version of {{ character.copyOf }}</span>
           <CardCredit v-if="character.creator" :creator="character.creator" />
@@ -508,8 +508,11 @@ const extras = computed(() => cardExtras(props.character))
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-sidebar);
-  border-left: 1px solid var(--border);
+  /* A floating panel, like the character list */
+  margin: var(--float-gap) var(--float-gap) var(--float-gap) 0;
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
   /* The whole panel scrolls, picture included: a tall picture must not squeeze what is below it. */
   overflow-y: auto;
   /* The picture moves with the character's mood, sometimes past its edges: never a sideways scrollbar. */
@@ -684,7 +687,7 @@ const extras = computed(() => cardExtras(props.character))
 }
 
 .portrait-initials {
-  font-family: var(--font-prose);
+  font-family: var(--font-display);
   font-size: 64px;
 }
 
@@ -698,7 +701,9 @@ const extras = computed(() => cardExtras(props.character))
 
 .identity {
   display: flex;
+  flex-wrap: wrap;
   align-items: flex-start;
+  justify-content: flex-end;
   gap: 10px;
 }
 /* The heart that marks a favourite: the same one as on the cards of the library. */
@@ -747,7 +752,10 @@ const extras = computed(() => cardExtras(props.character))
 }
 
 .identity-text {
-  flex: 1;
+  /* The name gets the whole width, under the heart and the buttons: a long name wraps as a
+     title, not one word per line beside them. */
+  order: 1;
+  flex: 1 1 100%;
   min-width: 0;
   display: flex;
   flex-direction: column;
@@ -769,7 +777,13 @@ const extras = computed(() => cardExtras(props.character))
   color: var(--text-ghost);
 }
 .name {
-  font-size: 20px;
+  font-size: 26px;
+  line-height: 1.1;
+  text-wrap: balance;
+  overflow-wrap: anywhere;
+}
+.name.long {
+  font-size: 21px;
 }
 .tagline {
   font-size: 12px;

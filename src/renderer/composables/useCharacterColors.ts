@@ -1,4 +1,5 @@
-import { hexToOklch, themeFor, type PictureColor } from '@core/color/accent'
+import { themeFor } from '@core/color/accent'
+import { pictureColorOf } from './useCharacterTints'
 
 // The app takes its tint from the character on screen: its accent and its dark surfaces
 // turn towards the main colour of the character's picture (or of its initials tile, when
@@ -77,23 +78,6 @@ export function useCharacterColors(): void {
     window.api.setWindowColor({ background: color('--bg-app'), bar: color('--bg-sidebar'), symbols: color('--text-dim') })
   }
 
-  /** Colours already worked out, by picture (its address changes when the picture does) or by name. */
-  const known = new Map<string, PictureColor | null>()
-
-  async function colorOf(character: { id: string; name: string; portraitUrl?: string }): Promise<PictureColor | null> {
-    const key = character.portraitUrl ?? `name:${character.name}`
-    if (!known.has(key)) {
-      let color = character.portraitUrl ? await window.api.characters.color(character.id).catch(() => null) : null
-      if (!color) {
-        // No picture, or a grey one: the colour of the tile that stands for the character.
-        const tile = hexToOklch(avatarColors(character.name).fg)
-        color = { hue: tile.h, chroma: tile.c }
-      }
-      known.set(key, color)
-    }
-    return known.get(key) ?? null
-  }
-
   let latest = 0
   watch(
     () => {
@@ -104,7 +88,7 @@ export function useCharacterColors(): void {
     },
     async (character) => {
       const mine = ++latest
-      const color = character ? await colorOf(character) : null
+      const color = character ? await pictureColorOf(character) : null
       if (mine !== latest) return // Another character was chosen meanwhile.
       apply(color ? themeFor(color, design) : null)
     },

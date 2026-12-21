@@ -12,6 +12,13 @@
   </div>
 </template>
 
+<style>
+/* A picture behind the chat: it shows through the bar too, the window is one piece. */
+html.chat-backdrop .window-bar {
+  background: transparent;
+}
+</style>
+
 <style scoped>
 .window-bar {
   position: relative;
@@ -21,13 +28,14 @@
   align-items: center;
   padding: 0 var(--window-controls-right) 0 var(--window-controls-left);
   background: var(--bg-sidebar);
-  border-bottom: 1px solid var(--border);
+  /* In front of the chat's picture, which reaches up under it (see pages/index.vue). */
+  z-index: 2;
 }
 
 .app-name {
-  font-family: var(--font-prose);
-  font-size: 12px;
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-size: 13px;
+  font-weight: 400;
   letter-spacing: 0.01em;
   color: var(--text-faint);
 }

@@ -88,20 +88,24 @@ const visibleCharacters = computed(() => {
   flex-shrink: 0;
   display: flex;
   flex-direction: column;
-  background: var(--bg-sidebar);
-  border-right: 1px solid var(--border);
+  /* A floating panel: rounded, with the window's darkest colour around it */
+  margin: var(--float-gap) 0 var(--float-gap) var(--float-gap);
+  background: var(--bg-panel);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-panel);
+  overflow: hidden;
 }
 
 .search {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 32px;
+  height: 36px;
   margin: 12px 12px;
-  padding: 0 10px;
-  background: var(--bg-field);
+  padding: 0 14px;
+  background: var(--bg-sunken);
   border: 1px solid var(--border-field);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   color: var(--text-faint);
 }
 .search:focus-within {
@@ -145,11 +149,11 @@ const visibleCharacters = computed(() => {
   padding: 8px;
   background: transparent;
   border: none;
-  border-radius: var(--radius-md);
+  border-radius: var(--radius-lg);
   text-align: left;
 }
 .item:hover {
-  background: var(--bg-panel);
+  background: var(--bg-button);
 }
 .item.active {
   background: var(--bg-active);
@@ -217,7 +221,7 @@ const visibleCharacters = computed(() => {
   border-radius: var(--radius);
 }
 .persona-current.switchable:hover {
-  background: var(--bg-panel);
+  background: var(--bg-button);
 }
 .persona-current:has(:focus-visible) {
   outline: 2px solid var(--accent-strong);
@@ -258,7 +262,7 @@ const visibleCharacters = computed(() => {
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border-field);
-  border-radius: var(--radius);
+  border-radius: 50%;
   color: var(--text-muted);
 }
 .settings-button:hover {

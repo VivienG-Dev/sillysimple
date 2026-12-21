@@ -4,7 +4,7 @@ import { readableScenario } from '@core/cards/scenarioText'
 import { applyMacros } from '@core/prompt/macros'
 import { detectMood, type Mood } from '@core/mood/detectMood'
 import { seededRandom, waitingLines } from '@core/mood/waiting'
-import { MAX_CHAT_MEMBERS, type Character, type ChatMessage as Message, type ChatSummary } from '@shared/types'
+import { MAX_CHAT_MEMBERS, type Character, type ChatMessage as Message } from '@shared/types'
 
 // The chat screen: character list, conversation, character details.
 
@@ -29,6 +29,15 @@ onMounted(() => {
 
 /** Null when the library is empty: the screen then invites to import a card. */
 const character = computed(() => charactersStore.active)
+
+/**
+ * A picture behind the chat. It fills the whole window, behind the floating panels and
+ * under the title bar too, instead of stopping at the edges of the chat (Vivien, 21
+ * December). The title bar reads the class to let it show through.
+ */
+const withBackdrop = computed(() => !!character.value && settingsStore.appearance.background !== 'none')
+watchEffect(() => document.documentElement.classList.toggle('chat-backdrop', withBackdrop.value))
+onUnmounted(() => document.documentElement.classList.remove('chat-backdrop'))
 
 /** A long scenario shows its first lines; the rest opens on demand, and closes again with another chat. */
 const scenarioOpen = ref(false)
@@ -184,15 +193,6 @@ function caption(row: Row): string | undefined {
 }
 
 /** "Oct 5, 14:32 · 12 messages": how a chat is named in the chat picker. */
-function chatLabel(chat: ChatSummary): string {
-  const count = chat.messageCount <= 1 ? 'new' : `${chat.messageCount} messages`
-  return `${formatDateTime(chat.updatedAt)} · ${count}`
-}
-
-function pickChat(event: Event): void {
-  void chatStore.openChat((event.target as HTMLSelectElement).value)
-}
-
 async function deleteChat(): Promise<void> {
   const confirmed = await confirm({
     title: 'Delete this chat?',
@@ -225,11 +225,11 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
 </script>
 
 <template>
-  <div class="screen">
+  <div class="screen" :class="{ 'with-backdrop': withBackdrop }">
+    <ChatBackdrop v-if="character" :character="character" :mood="sceneMood" />
     <AppSidebar />
 
-    <main v-if="character" class="chat" :class="{ 'with-backdrop': settingsStore.appearance.background !== 'none' }">
-      <ChatBackdrop :character="character" :mood="sceneMood" />
+    <main v-if="character" class="chat" :class="{ 'with-backdrop': withBackdrop }">
       <header class="header drag">
         <div class="heading">
           <span class="name">{{ character.name }}</span>
@@ -237,16 +237,13 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
         </div>
 
         <!-- Earlier chats with this character. Shown once there is more than one. -->
-        <select
+        <ChatPicker
           v-if="chatStore.chats.length > 1"
-          class="field chat-picker"
-          aria-label="Chats with this character"
-          :value="chatStore.activeChatId"
+          :chats="chatStore.chats"
+          :active-id="chatStore.activeChatId"
           :disabled="chatStore.isBusy"
-          @change="pickChat"
-        >
-          <option v-for="chat in chatStore.chats" :key="chat.id" :value="chat.id">{{ chatLabel(chat) }}</option>
-        </select>
+          @pick="(id) => chatStore.openChat(id)"
+        />
 
         <!-- Opens a panel of the characters who can join, with their picture and who they are -->
         <AddCharacterMenu
@@ -407,8 +404,34 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
 
 <style scoped>
 .screen {
+  position: relative;
   display: flex;
   height: 100%;
+}
+/* The picture behind the chat covers the whole window, up under the title bar. */
+.screen > .backdrop {
+  top: calc(-1 * var(--window-bar-height));
+}
+/* Its bottom is darker across the whole width, so the small print under the message box
+   stays legible and the corners match the middle. */
+.screen > .backdrop::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 190px;
+  background: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg-app) 78%, transparent) 62%);
+}
+/* The panels stand in front of it… */
+.screen > :not(.backdrop) {
+  position: relative;
+  z-index: 1;
+}
+/* …and let a little of it through: it is already blurred, so no blur of their own is needed
+   (that would make the graphics card work on every frame of the drifting light). */
+.screen.with-backdrop > .sidebar,
+.screen.with-backdrop > .panel {
+  background: color-mix(in srgb, var(--bg-panel) 82%, transparent);
+  border-color: color-mix(in srgb, var(--border-hover) 55%, transparent);
 }
 
 .chat {
@@ -423,6 +446,10 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
   position: relative;
   z-index: 1;
 }
+/* The header's menus (earlier chats, add a character) open over the messages below it. */
+.chat > .header {
+  z-index: 3;
+}
 /* With a picture behind, what is read gets a panel of its own: the picture shows around
    the text, never through it. The components read these variables (ChatMessage,
    ChatComposer, SceneBar). */
@@ -430,10 +457,9 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
   --message-bg: color-mix(in srgb, var(--bg-app) 76%, transparent);
   --message-user-bg: color-mix(in srgb, var(--bg-card) 88%, transparent);
   --bar-bg: color-mix(in srgb, var(--bg-app) 72%, transparent);
-  --composer-bg: linear-gradient(to bottom, transparent, color-mix(in srgb, var(--bg-app) 82%, transparent) 46%);
-}
-.chat.with-backdrop .header {
-  background: var(--bar-bg);
+  /* No shade of its own under the message box: the backdrop darkens its whole bottom edge
+     instead, corners included (see .screen > .backdrop::after). */
+  --composer-bg: none;
 }
 .chat.with-backdrop .scenario {
   background: var(--message-bg);
@@ -448,7 +474,6 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
   align-items: center;
   gap: 8px;
   padding: 0 20px;
-  border-bottom: 1px solid var(--border);
 }
 .heading {
   flex: 1;
@@ -458,8 +483,14 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
   margin-right: 4px;
 }
 .name {
-  font-size: 14px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
+  line-height: 1.2;
+  /* One line, whatever the name: the header keeps its height. */
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .tagline {
   font-size: 12px;
@@ -469,13 +500,6 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
   white-space: nowrap;
 }
 
-.chat-picker {
-  width: auto;
-  max-width: 230px;
-  height: 30px;
-  font-size: 12px;
-  -webkit-app-region: no-drag;
-}
 .icon-button {
   width: 30px;
   padding: 0;
@@ -516,7 +540,7 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
 .scenario-text {
   margin: 0;
   font-family: var(--font-prose);
-  font-size: 13px;
+  font-size: 15px;
   font-style: italic;
   line-height: 1.55;
   color: var(--text-dim);

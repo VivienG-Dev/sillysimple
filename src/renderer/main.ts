@@ -3,9 +3,7 @@ import { createApp } from 'vue'
 import { createRouter, createWebHashHistory } from 'vue-router'
 import { handleHotUpdate, routes } from 'vue-router/auto-routes'
 
-import '@fontsource-variable/figtree/wght.css'
-import '@fontsource-variable/literata/wght.css'
-import '@fontsource-variable/literata/wght-italic.css'
+import './assets/fonts/fonts.css'
 import './assets/css/tokens.css'
 import './assets/css/base.css'
 

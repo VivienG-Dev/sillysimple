@@ -183,8 +183,8 @@ function setCharacterColors(event: Event): void {
           <span class="toggle-hint">
             In a chat, the app leans towards the main colour of the picture of the character you are talking to:
             its buttons, its links, and a hint of it in the dark background. A character without a picture gives the
-            colour of its initials. The Library and the settings keep the app's own colours. Turn this off to keep them
-            in the chat too.
+            colour of its initials. In the Library, each card takes its character's colour; the settings keep the
+            app's own. Turn this off to keep the app's colours everywhere.
           </span>
         </span>
       </label>
@@ -404,7 +404,7 @@ header p {
 }
 .preview-text {
   font-family: var(--font-prose);
-  font-size: 14px;
+  font-size: 16px;
   color: var(--text-soft);
 }
 

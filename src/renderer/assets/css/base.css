@@ -22,7 +22,8 @@ body,
 
 body {
   margin: 0;
-  background: var(--bg-app);
+  /* The darkest colour: what shows around the floating panels */
+  background: var(--bg-sidebar);
   color: var(--text);
   font-family: var(--font-ui);
   font-size: 13px;
@@ -125,14 +126,14 @@ html[data-platform='win32'] {
   align-items: center;
   justify-content: center;
   gap: 6px;
-  height: 32px;
-  padding: 0 14px;
+  height: 34px;
+  padding: 0 16px;
   background: var(--bg-button);
   border: 1px solid var(--border-strong);
-  border-radius: var(--radius);
+  border-radius: var(--radius-pill);
   color: var(--text-soft);
   font-size: 13px;
-  font-weight: 600;
+  font-weight: 500;
   white-space: nowrap;
   transition:
     background 0.12s,
@@ -165,7 +166,7 @@ html[data-platform='win32'] {
 
 .btn-small {
   height: 30px;
-  padding: 0 12px;
+  padding: 0 13px;
   font-size: 12px;
 }
 
@@ -215,7 +216,9 @@ textarea.field {
   border: 1px solid var(--border-strong);
 }
 
+/* Names and titles: Gloock, which has a single weight. */
 .title-serif {
-  font-family: var(--font-prose);
-  font-weight: 600;
+  font-family: var(--font-display);
+  font-weight: 400;
+  letter-spacing: -0.005em;
 }

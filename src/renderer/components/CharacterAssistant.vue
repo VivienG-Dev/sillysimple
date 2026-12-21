@@ -465,8 +465,8 @@ defineExpose({ stop })
   position: relative;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 12px;
+  gap: 10px;
+  padding: 16px;
   background: var(--bg-sunken);
   border: 1px solid var(--border-field);
   border-radius: var(--radius-lg);
@@ -560,19 +560,20 @@ defineExpose({ stop })
   padding-top: 4px;
 }
 .steps {
+  /* One step under the other, in the side column */
   display: flex;
+  flex-direction: column;
+  gap: 8px;
   margin: 0;
   padding: 0;
   list-style: none;
 }
 .steps li {
   position: relative;
-  flex: 1;
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 5px;
-  font-size: 11px;
+  gap: 10px;
+  font-size: 12px;
   font-weight: 600;
   color: var(--text-faint);
   transition: color 0.25s;
@@ -581,10 +582,10 @@ defineExpose({ stop })
 .steps li + li::before {
   content: '';
   position: absolute;
-  top: 8px;
-  right: calc(50% + 12px);
-  width: calc(100% - 24px);
-  height: 2px;
+  top: -8px;
+  left: 8px;
+  width: 2px;
+  height: 8px;
   border-radius: 1px;
   background: var(--border-field);
   transition: background 0.3s;
@@ -679,7 +680,7 @@ defineExpose({ stop })
 .progress-line {
   display: flex;
   align-items: baseline;
-  justify-content: center;
+  justify-content: flex-start;
   gap: 10px;
   font-size: 12.5px;
 }
@@ -727,8 +728,9 @@ defineExpose({ stop })
 
 .intro {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 6px;
+  gap: 4px 6px;
   color: var(--accent-soft);
 }
 .intro svg {
@@ -736,8 +738,9 @@ defineExpose({ stop })
   align-self: center;
 }
 .title {
-  font-size: 12.5px;
-  font-weight: 700;
+  font-family: var(--font-display);
+  font-size: 20px;
+  font-weight: 400;
   color: var(--text);
   white-space: nowrap;
 }
@@ -817,8 +820,9 @@ defineExpose({ stop })
   gap: 8px;
 }
 .story-choose select {
+  flex: 1;
   width: auto;
-  min-width: 200px;
+  min-width: 0;
   height: 28px;
   font-size: 12.5px;
 }
@@ -860,16 +864,18 @@ defineExpose({ stop })
 }
 
 .row {
+  /* The panel sits in the editor's side column: the idea above, its button under it. */
   display: flex;
-  align-items: flex-end;
+  flex-direction: column;
+  align-items: stretch;
   gap: 8px;
 }
 .row textarea {
   flex: 1;
   field-sizing: content;
-  min-height: calc(2lh + 22px);
-  /* Folded: two lines, the rest scrolls. */
-  max-height: calc(2lh + 22px);
+  min-height: calc(3lh + 22px);
+  /* Folded: three lines, the rest scrolls. */
+  max-height: calc(3lh + 22px);
   overflow-y: auto;
   resize: none;
   background: var(--bg-panel);
@@ -1047,8 +1053,9 @@ defineExpose({ stop })
 
 .tastes {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
-  gap: 7px;
+  gap: 4px 7px;
   font-size: 12px;
   font-weight: 600;
   color: var(--text-muted);
@@ -1062,7 +1069,13 @@ defineExpose({ stop })
   align-self: center;
   accent-color: var(--accent);
 }
+.tastes > span:not(.hint) {
+  white-space: nowrap;
+}
+/* In the side column, the explanation goes under the box and its label. */
 .tastes .hint {
+  flex-basis: 100%;
+  padding-left: 21px;
   font-weight: 400;
 }
 

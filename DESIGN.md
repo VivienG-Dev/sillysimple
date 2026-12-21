@@ -58,17 +58,17 @@ colors:
 
 typography:
   ui:
-    fontFamily: "-apple-system, BlinkMacSystemFont, 'Figtree Variable', 'Segoe UI', sans-serif"
+    fontFamily: "'Onest Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif"
     fontSize: 13px
     lineHeight: 1.4
   prose:
-    fontFamily: "'Literata Variable', Georgia, serif"
-    fontSize: 15px
+    fontFamily: "'Newsreader Variable', Georgia, serif"
+    fontSize: 17px
     lineHeight: 1.6
   page-title:
-    fontFamily: "'Literata Variable', Georgia, serif"
+    fontFamily: "Gloock, Georgia, serif"
     fontSize: 26px
-    fontWeight: 600
+    fontWeight: 400
   eyebrow:
     fontSize: 11px
     fontWeight: 600
@@ -160,19 +160,28 @@ plum, olive, blue; see `utils/avatar.ts`). The user's own persona is always the 
 
 | Use | Font | Size and weight |
 |---|---|---|
-| Interface | System font on macOS, Figtree Variable elsewhere | 13px, line height 1.4; labels 600, names 700 |
-| Story text, message box, message editor | Literata Variable | 15px, line height 1.6 |
-| Page and dialog titles (`.title-serif`) | Literata Variable, 600 | 26px for pages, 30px at first launch, 18 to 20px in dialogs and panels |
+| Interface | Onest Variable, on every platform | 13px, line height 1.4; labels 600, names 700 |
+| Story text, message box, message editor | Newsreader Variable | 17px in messages (16.5 in the message box, 18 in the character editor), line height 1.6 to 1.7. Newsreader is small for its size: 17px reads like 15px of Literata |
+| Names and titles (`.title-serif`, `--font-display`) | Gloock (one weight, 400) | 26px for pages, 40px for the Library, 30px at first launch, 16 to 26px for character names |
 | Small labels | Interface font | 10.5 to 12.5px |
 | Eyebrow | Interface font, 600, uppercase, 0.06em | 11px |
 | Technical values | System monospace | as needed |
 
-- The serif is for stories and for titles. Controls, labels and settings stay in the sans.
+- Since December 2026 (the "C3" redesign): Gloock for names and titles, Newsreader for what is
+  read as a story, Onest for everything else. Controls, labels and settings stay in the sans.
 - In story text, `*actions*` are shown in italics in a dimmer colour (`--text-action`).
 - The wordmark is a picture (`assets/brand/wordmark.png`): "SillySimple" in one word, both S
   in capitals, in cream. Use the picture; do not set it again in another font.
-- Fonts ship with the app (`@fontsource-variable/figtree`, `@fontsource-variable/literata`).
-  Nothing is loaded from a font service.
+- Fonts ship with the app, in `assets/fonts/` (from Fontsource, SIL Open Font License, Latin and
+  Latin Extended only). Nothing is loaded from a font service.
+- Shapes (December 2026): the character list, the character panel and the settings menu are
+  floating panels (`--radius-panel` 22px, `--float-gap` 10px around them, the window's darkest
+  colour showing between). Buttons are pills. Fewer lines: space and backgrounds separate.
+- The library shows each character's card in its colour (`useCardTints`, `cardTint()`): the
+  same lightness for every hue, so the name and tagline keep their contrast.
+- The character editor is a page beside the character list (a `<dialog>` that fills the
+  window), not a small window: buttons at the top, identity first, one big box at a time for
+  the long texts, the model's help in a column on the right.
 
 ## Shape
 
