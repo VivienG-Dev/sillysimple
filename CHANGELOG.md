@@ -8,6 +8,11 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### New
 
+- **Speech bubbles.** What a character says now shows in a bubble with their picture beside it,
+  as in a manga, and what they do is told around it, so a long reply reads as a dialogue
+  instead of one block. You are on the right. It works with quotes ("Hi.") and with asterisks
+  (*waves* Hi.); a message with neither is one bubble. The picture follows a long reply down
+  the screen. To go back to messages as plain text: *Settings › Appearance › Chat layout › Page*.
 - **Something's off.** A button under the last reply says what is wrong with it in one click:
   it speaks for you, it repeats itself, it's out of character, nothing happens, too short,
   too long. The reply is written again without that, the first version stays one arrow away,

@@ -13,6 +13,7 @@ declare global {
   const PERSONA_COLORS: typeof import('../utils/avatar').PERSONA_COLORS
   const PROBLEM_CHOICES: typeof import('../utils/problems').PROBLEM_CHOICES
   const SCENE_DIRECTIONS: typeof import('../utils/directions').SCENE_DIRECTIONS
+  const SPOKEN: typeof import('../utils/format').SPOKEN
   const acceptHMRUpdate: typeof import('pinia').acceptHMRUpdate
   const avatarColors: typeof import('../utils/avatar').avatarColors
   const cardExtras: typeof import('../utils/format').cardExtras
@@ -45,6 +46,7 @@ declare global {
   const h: typeof import('vue').h
   const initials: typeof import('../utils/avatar').initials
   const inject: typeof import('vue').inject
+  const isMostlyTold: typeof import('../utils/bubbles').isMostlyTold
   const isProxy: typeof import('vue').isProxy
   const isReactive: typeof import('vue').isReactive
   const isReadonly: typeof import('vue').isReadonly
@@ -57,6 +59,7 @@ declare global {
   const mapStores: typeof import('pinia').mapStores
   const mapWritableState: typeof import('pinia').mapWritableState
   const markRaw: typeof import('vue').markRaw
+  const messageParts: typeof import('../utils/bubbles').messageParts
   const newLoreEntry: typeof import('../utils/lore').newLoreEntry
   const nextTick: typeof import('vue').nextTick
   const onActivated: typeof import('vue').onActivated
@@ -81,6 +84,7 @@ declare global {
   const problemChoice: typeof import('../utils/problems').problemChoice
   const provide: typeof import('vue').provide
   const reactive: typeof import('vue').reactive
+  const readParagraphs: typeof import('../utils/format').readParagraphs
   const readonly: typeof import('vue').readonly
   const ref: typeof import('vue').ref
   const resolveComponent: typeof import('vue').resolveComponent
@@ -92,6 +96,7 @@ declare global {
   const shortcutKey: typeof import('../utils/platform').shortcutKey
   const speakerColor: typeof import('../composables/useSpeakerColors').speakerColor
   const storeToRefs: typeof import('pinia').storeToRefs
+  const tellsApart: typeof import('../utils/bubbles').tellsApart
   const toPlain: typeof import('../utils/format').toPlain
   const toRaw: typeof import('vue').toRaw
   const toRef: typeof import('vue').toRef
@@ -150,6 +155,9 @@ declare global {
   export type { AvatarColors } from '../utils/avatar'
   import('../utils/avatar')
   // @ts-ignore
+  export type { MessagePart } from '../utils/bubbles'
+  import('../utils/bubbles')
+  // @ts-ignore
   export type { DirectionChoice } from '../utils/directions'
   import('../utils/directions')
   // @ts-ignore
@@ -167,6 +175,7 @@ declare module 'vue' {
     readonly PERSONA_COLORS: UnwrapRef<typeof import('../utils/avatar')['PERSONA_COLORS']>
     readonly PROBLEM_CHOICES: UnwrapRef<typeof import('../utils/problems')['PROBLEM_CHOICES']>
     readonly SCENE_DIRECTIONS: UnwrapRef<typeof import('../utils/directions')['SCENE_DIRECTIONS']>
+    readonly SPOKEN: UnwrapRef<typeof import('../utils/format')['SPOKEN']>
     readonly acceptHMRUpdate: UnwrapRef<typeof import('pinia')['acceptHMRUpdate']>
     readonly avatarColors: UnwrapRef<typeof import('../utils/avatar')['avatarColors']>
     readonly cardExtras: UnwrapRef<typeof import('../utils/format')['cardExtras']>
@@ -199,6 +208,7 @@ declare module 'vue' {
     readonly h: UnwrapRef<typeof import('vue')['h']>
     readonly initials: UnwrapRef<typeof import('../utils/avatar')['initials']>
     readonly inject: UnwrapRef<typeof import('vue')['inject']>
+    readonly isMostlyTold: UnwrapRef<typeof import('../utils/bubbles')['isMostlyTold']>
     readonly isProxy: UnwrapRef<typeof import('vue')['isProxy']>
     readonly isReactive: UnwrapRef<typeof import('vue')['isReactive']>
     readonly isReadonly: UnwrapRef<typeof import('vue')['isReadonly']>
@@ -211,6 +221,7 @@ declare module 'vue' {
     readonly mapStores: UnwrapRef<typeof import('pinia')['mapStores']>
     readonly mapWritableState: UnwrapRef<typeof import('pinia')['mapWritableState']>
     readonly markRaw: UnwrapRef<typeof import('vue')['markRaw']>
+    readonly messageParts: UnwrapRef<typeof import('../utils/bubbles')['messageParts']>
     readonly newLoreEntry: UnwrapRef<typeof import('../utils/lore')['newLoreEntry']>
     readonly nextTick: UnwrapRef<typeof import('vue')['nextTick']>
     readonly onActivated: UnwrapRef<typeof import('vue')['onActivated']>
@@ -235,6 +246,7 @@ declare module 'vue' {
     readonly problemChoice: UnwrapRef<typeof import('../utils/problems')['problemChoice']>
     readonly provide: UnwrapRef<typeof import('vue')['provide']>
     readonly reactive: UnwrapRef<typeof import('vue')['reactive']>
+    readonly readParagraphs: UnwrapRef<typeof import('../utils/format')['readParagraphs']>
     readonly readonly: UnwrapRef<typeof import('vue')['readonly']>
     readonly ref: UnwrapRef<typeof import('vue')['ref']>
     readonly resolveComponent: UnwrapRef<typeof import('vue')['resolveComponent']>
@@ -246,6 +258,7 @@ declare module 'vue' {
     readonly shortcutKey: UnwrapRef<typeof import('../utils/platform')['shortcutKey']>
     readonly speakerColor: UnwrapRef<typeof import('../composables/useSpeakerColors')['speakerColor']>
     readonly storeToRefs: UnwrapRef<typeof import('pinia')['storeToRefs']>
+    readonly tellsApart: UnwrapRef<typeof import('../utils/bubbles')['tellsApart']>
     readonly toPlain: UnwrapRef<typeof import('../utils/format')['toPlain']>
     readonly toRaw: UnwrapRef<typeof import('vue')['toRaw']>
     readonly toRef: UnwrapRef<typeof import('vue')['toRef']>

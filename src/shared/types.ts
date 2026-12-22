@@ -413,6 +413,8 @@ export interface GenerationSettings {
 }
 
 export interface AppearanceSettings {
+  /** How messages are laid out: speech in manga bubbles, or all as text on a page. */
+  chatLayout: ChatLayout
   /**
    * Turn the app's colours towards the main colour of the picture of the character
    * on screen (see src/core/color/accent.ts). Off: the app's own violet, always.
@@ -457,6 +459,12 @@ export interface AppearanceSettings {
    */
   backgroundVersion: number
 }
+
+/**
+ * `bubbles`: what is said in speech bubbles, the telling outside, the user on the right
+ * (see src/renderer/utils/bubbles.ts). `page`: each message as one text, all on the left.
+ */
+export type ChatLayout = 'bubbles' | 'page'
 
 export type ChatBackground = 'none' | 'character' | 'custom'
 

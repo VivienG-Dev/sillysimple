@@ -189,6 +189,20 @@ function canSwipe(row: Row): boolean {
   return row.id === greetingId.value && chatStore.messages.length === 1 && (row.swipes?.count ?? 1) > 1
 }
 
+/**
+ * The character being heard writes without quotes nor asterisks, going by their last
+ * finished message: in bubbles, their reply is then a bubble from its first word.
+ */
+const plainTalker = computed(() => {
+  const reply = chatStore.streamingReply
+  if (!reply || settingsStore.appearance.chatLayout !== 'bubbles') return false
+  const own = character.value?.id
+  const last = chatStore.messages
+    .filter((message) => message.id !== reply.id && message.role === 'assistant' && (message.characterId ?? own) === reply.characterId)
+    .at(-1)
+  return !!last && !tellsApart(last.content)
+})
+
 function caption(row: Row): string | undefined {
   return row.meta ? `${row.meta.model} · ${formatDuration(row.meta.durationMs)}` : undefined
 }
@@ -237,7 +251,7 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
     <ChatBackdrop v-if="character" :character="character" :mood="sceneMood" />
     <AppSidebar />
 
-    <main v-if="character" class="chat" :class="{ 'with-backdrop': withBackdrop }">
+    <main v-if="character" class="chat" :class="{ 'with-backdrop': withBackdrop, bubbles: settingsStore.appearance.chatLayout === 'bubbles' }">
       <header class="header drag">
         <div class="heading">
           <span class="name">{{ character.name }}</span>
@@ -317,6 +331,7 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
             :direction="row.direction"
             :caption="caption(row)"
             :speaker-color="speakerColorOf(row)"
+            :plain-talker="row.streaming && plainTalker"
             :swipes="row.swipes"
             :can-swipe="canSwipe(row)"
             :can-regenerate="row.id === lastReplyId"
@@ -471,6 +486,26 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
   /* No shade of its own under the message box: the backdrop darkens its whole bottom edge
      instead, corners included (see .screen > .backdrop::after). */
   --composer-bg: none;
+}
+/* In bubbles, the telling has no panel of its own: a veil behind the whole column keeps it
+   legible, gone before it reaches the side panels. */
+.chat.with-backdrop.bubbles::before {
+  content: '';
+  position: absolute;
+  /* Up under the title bar, like the picture. */
+  inset: calc(-1 * var(--window-bar-height)) 0 0;
+  z-index: 0;
+  background: linear-gradient(
+    to right,
+    transparent,
+    color-mix(in srgb, var(--bg-app) 68%, transparent) 12%,
+    color-mix(in srgb, var(--bg-app) 68%, transparent) 88%,
+    transparent
+  );
+  pointer-events: none;
+}
+.chat.bubbles .column {
+  gap: 14px;
 }
 .chat.with-backdrop .scenario {
   background: var(--message-bg);

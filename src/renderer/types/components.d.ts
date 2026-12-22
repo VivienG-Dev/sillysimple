@@ -20,6 +20,7 @@ declare module 'vue' {
     AppTitleBar: typeof import('./../components/AppTitleBar.vue')['default']
     AppToast: typeof import('./../components/AppToast.vue')['default']
     AppTour: typeof import('./../components/AppTour.vue')['default']
+    BubbleTail: typeof import('./../components/BubbleTail.vue')['default']
     CardAdvice: typeof import('./../components/CardAdvice.vue')['default']
     CardChange: typeof import('./../components/CardChange.vue')['default']
     CardCredit: typeof import('./../components/CardCredit.vue')['default']

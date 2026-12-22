@@ -51,18 +51,21 @@ const TOLD_LENGTH = 80
 // What is said out loud, between quotes: "…", “…” or « … ». Within a paragraph, so a line
 // that breaks in the middle of a reply ("Too
 // what.") stays one; the quotes are kept. (Escaped first, so a straight quote reads &quot; here.)
-const SPOKEN = /&quot;[\s\S]*?&quot;|“[^”]*”|«[^»]*»/g
+export const SPOKEN = /&quot;[\s\S]*?&quot;|“[^”]*”|«[^»]*»/g
+
+/** A paragraph of a message, as safe HTML, before what is said in it is marked. */
+interface Paragraph {
+  html: string
+  /** It was written all between asterisks: an action, or narration for the models that write it so. */
+  action: boolean
+}
 
 /**
- * Turns roleplay text into safe HTML: *actions* become italics, **words** bold, blank lines
- * paragraphs, and what is said between quotes is marked (`say`) so it can be told apart
- * from the telling, unless `styled` is false (Settings › Appearance).
- * HTML comments (<!-- … -->) are for the model and are not shown.
- * The text is escaped first, so nothing a model writes can inject markup; pictures and
- * sounds (see MEDIA) are rebuilt by the app, and left out when `media` is false.
- * (To be replaced by a real Markdown renderer when messages need more than this.)
+ * The paragraphs of a message, escaped, with *actions* in italics and **words** in bold.
+ * `finish` puts the pictures and sounds in, and must be called on whatever is shown.
+ * Shared by the two ways of showing a message: formatMessage and messageParts (bubbles.ts).
  */
-export function formatMessage(text: string, options: { media?: boolean; styled?: boolean } = {}): string {
+export function readParagraphs(text: string, options: { media?: boolean } = {}): { paragraphs: Paragraph[]; finish: (html: string) => string } {
   const media: string[] = []
   // Comments are for the model only, pictures inside them included.
   const marked = withoutComments(text)
@@ -77,7 +80,7 @@ export function formatMessage(text: string, options: { media?: boolean; styled?:
     .replace(SPEAKER_IN_LINE, '$1\n\n')
     .replace(SPEAKER_AT_LINE, '\n\n')
 
-  return escapeHtml(marked)
+  const paragraphs = escapeHtml(marked)
     .trim()
     .split(/\n{2,}/)
     .map((paragraph) => paragraph.trim())
@@ -91,11 +94,29 @@ export function formatMessage(text: string, options: { media?: boolean; styled?:
       // reply (Vivien, 16 October), so it is shown as plain telling. A short one ("*nods*")
       // stays an action.
       const told = withBold.match(WHOLE_ACTION)
-      const withActions = told && told[1]!.length >= TOLD_LENGTH ? told[1]! : withBold.replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
-      const withSpeech = options.styled === false ? withActions : withActions.replace(SPOKEN, '<span class="say">$&</span>')
-      const withMedia = withSpeech.replace(/\u0000(\d+)\u0000/g, (_, index: string) => media[Number(index)] ?? '')
-      return `<p>${withMedia.replace(/\n/g, '<br>')}</p>`
+      const html = told && told[1]!.length >= TOLD_LENGTH ? told[1]! : withBold.replace(/\*([^*\n]+)\*/g, '<em>$1</em>')
+      return { html, action: told !== null }
     })
+
+  return {
+    paragraphs,
+    finish: (html) => html.replace(/\u0000(\d+)\u0000/g, (_, index: string) => media[Number(index)] ?? '').replace(/\n/g, '<br>'),
+  }
+}
+
+/**
+ * Turns roleplay text into safe HTML: *actions* become italics, **words** bold, blank lines
+ * paragraphs, and what is said between quotes is marked (`say`) so it can be told apart
+ * from the telling, unless `styled` is false (Settings › Appearance).
+ * HTML comments (<!-- … -->) are for the model and are not shown.
+ * The text is escaped first, so nothing a model writes can inject markup; pictures and
+ * sounds (see MEDIA) are rebuilt by the app, and left out when `media` is false.
+ * (To be replaced by a real Markdown renderer when messages need more than this.)
+ */
+export function formatMessage(text: string, options: { media?: boolean; styled?: boolean } = {}): string {
+  const { paragraphs, finish } = readParagraphs(text, options)
+  return paragraphs
+    .map(({ html }) => `<p>${finish(options.styled === false ? html : html.replace(SPOKEN, '<span class="say">$&</span>'))}</p>`)
     .join('')
 }
 

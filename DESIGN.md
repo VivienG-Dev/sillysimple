@@ -199,7 +199,8 @@ character assistant). Keyboard focus is a 2px `--accent-strong` outline, 2px awa
 control.
 
 When a picture sits behind the chat, text never sits directly on it: messages, the top bar and
-the message box get their own translucent panel of the app's background colour.
+the message box get their own translucent panel of the app's background colour. In the bubbles
+layout the telling has no panel: a veil of the same colour behind the whole column does the job.
 
 ## Motion
 
@@ -228,8 +229,14 @@ icons. A button that is only an icon must have a label for screen readers and a 
 - Top bar 52px. Left sidebar 264px, right character panel 300px. The story is a centred column,
   760px at most.
 - Buttons are 32px tall (30px for small ones), fields 32px, the row of story chips 26px.
-- A message is a 40px avatar, the name, then the text. The user's own messages sit on a card
-  (`--bg-card`, 12px corners); the character's sit on the background.
+- **Messages in bubbles** (the default): what is said is in a bubble (27px corners, a 1px line
+  in the speaker's colour, a tail at its lower corner), what is told is in italics outside it, in
+  upright letters when a message is nearly all telling. A round 52px picture stands at the foot
+  of the message and follows a long one down the screen. Characters on the left, the user on the
+  right in blue. 690px wide at most. What goes where: `utils/bubbles.ts`.
+- **Messages as a page** (Settings › Appearance › Chat layout): a 40px avatar, the name, then the
+  text. The user's own messages sit on a card (`--bg-card`, 12px corners); the character's sit on
+  the background.
 - A ready-to-play story is a wide card: its picture on the side (2:3), its pitch next to it.
 
 ## Words

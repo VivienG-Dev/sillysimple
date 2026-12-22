@@ -1,12 +1,28 @@
 <script setup lang="ts">
 import { ImagePlus, Trash2 } from '@lucide/vue'
-import type { ChatBackground, SenseStatus } from '@shared/types'
+import type { ChatBackground, ChatLayout, SenseStatus } from '@shared/types'
 
 // How the app looks: what sits behind the chat, whether its colours follow the
 // character, and whether the character's mood shows on its picture.
 
 const settingsStore = useSettingsStore()
 const charactersStore = useCharactersStore()
+
+// --- Chat layout -----------------------------------------------------------------------
+
+const layouts: { value: ChatLayout; label: string }[] = [
+  { value: 'bubbles', label: 'Bubbles' },
+  { value: 'page', label: 'Page' },
+]
+const layout = computed<ChatLayout>({
+  get: () => settingsStore.appearance.chatLayout,
+  set: (value) => void settingsStore.update({ appearance: { chatLayout: value } }),
+})
+const layoutHint = computed(() =>
+  layout.value === 'bubbles'
+    ? 'What is said goes in speech bubbles, as in a manga, and what happens is told around them. You are on the right.'
+    : 'Each message is one text, read from top to bottom like the page of a book.',
+)
 
 // --- Chat background -------------------------------------------------------------------
 
@@ -130,6 +146,24 @@ function setCharacterColors(event: Event): void {
       <p>How the app looks.</p>
     </header>
 
+    <section class="card">
+      <div class="heading">
+        <span class="toggle-title">Chat layout</span>
+        <span class="toggle-hint">{{ layoutHint }}</span>
+      </div>
+      <SegmentedControl v-model="layout" :options="layouts" label="Chat layout" />
+      <!-- Real messages, only to be looked at -->
+      <div class="preview layout-preview" inert>
+        <ChatMessage
+          role="assistant"
+          :author="charactersStore.active?.name ?? 'The character'"
+          :portrait="charactersStore.active?.portraitUrl"
+          content='She looks up from the ledger. "You found the stairs," she says. "Most people stop at the door."'
+        />
+        <ChatMessage role="user" :author="settingsStore.persona.name" content='I shake the rain off my coat. "It was open."' />
+      </div>
+    </section>
+
     <section class="card background">
       <div class="heading">
         <span class="toggle-title">Chat background</span>
@@ -250,13 +284,19 @@ function setCharacterColors(event: Event): void {
     </section>
 
     <section class="card">
-      <label class="toggle">
-        <input type="checkbox" :checked="settingsStore.appearance.styledText" @change="setStyledText" />
+      <label class="toggle" :class="{ dimmed: layout === 'bubbles' }">
+        <input
+          type="checkbox"
+          :checked="settingsStore.appearance.styledText"
+          :disabled="layout === 'bubbles'"
+          @change="setStyledText"
+        />
         <span class="toggle-text">
           <span class="toggle-title">Set dialogue apart</span>
           <span class="toggle-hint">
             What a character says between quotes takes a touch of their colour, so it stands out from the
-            telling. Actions between asterisks stay in italics either way.
+            telling. Actions between asterisks stay in italics either way. For the Page layout: bubbles already
+            set it apart.
           </span>
         </span>
       </label>
@@ -406,6 +446,10 @@ header p {
   font-family: var(--font-prose);
   font-size: 16px;
   color: var(--text-soft);
+}
+
+.layout-preview {
+  gap: 10px;
 }
 
 .own {

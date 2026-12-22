@@ -22,6 +22,8 @@ const props = defineProps<{
   waiting?: readonly string[]
   /** The stage direction this reply was written under ("Something happens", …). */
   direction?: SceneDirection
+  /** This character's messages set neither speech nor actions apart (see messageParts). */
+  plainTalker?: boolean
   /** In a chat with several characters: the colour of this one, on the name and what they say. */
   speakerColor?: string
   /** e.g. "llama3.1:8b · 3.1 s" */
@@ -71,6 +73,18 @@ const settingsStore = useSettingsStore()
 const html = computed(() =>
   formatMessage(props.content, { media: settingsStore.appearance.webMedia, styled: settingsStore.appearance.styledText }),
 )
+
+// --- Bubbles ---------------------------------------------------------------------
+// Settings › Appearance › Chat layout. The same message, cut into what is said (a bubble
+// each) and what is told (outside). See src/renderer/utils/bubbles.ts.
+
+const bubbles = computed(() => settingsStore.appearance.chatLayout === 'bubbles')
+const parts = computed(() =>
+  bubbles.value
+    ? messageParts(props.content, { media: settingsStore.appearance.webMedia, streaming: props.streaming, plainTalker: props.plainTalker || props.role === 'user' })
+    : [],
+)
+const upright = computed(() => isMostlyTold(parts.value))
 
 /**
  * A picture or a sound from the web that could not be had (the site refuses it, or it is
@@ -228,13 +242,15 @@ function nextSwipe(): void {
 <template>
   <motion.article
     class="message"
-    :class="role"
+    :class="[role, { bubbles, wide: editing || rewriteOpen || offOpen }]"
     :style="speakerColor ? { '--speaker': speakerColor } : undefined"
     :initial="{ opacity: 0, y: 8 }"
     :animate="{ opacity: 1, y: 0 }"
     :transition="{ duration: 0.22, ease: 'easeOut' }"
   >
-    <CharacterAvatar :name="author" :src="portrait" :size="40" :persona="role === 'user'" />
+    <div class="portrait-side">
+      <CharacterAvatar :name="author" :src="portrait" :size="bubbles ? 52 : 40" :round="bubbles" :persona="role === 'user'" />
+    </div>
 
     <div class="body">
       <div class="head">
@@ -301,8 +317,22 @@ function nextSwipe(): void {
 
       <template v-else>
         <!-- formatMessage() escapes the text before adding its own tags -->
-        <div v-if="content" class="prose" :class="{ streaming }" @error.capture="onMediaError" v-html="html" />
+        <template v-if="content && bubbles">
+          <div
+            v-for="(part, index) in parts"
+            :key="index"
+            class="prose part"
+            :class="[part.kind, { upright, streaming: streaming && index === parts.length - 1 }]"
+            @error.capture="onMediaError"
+          >
+            <BubbleTail v-if="part.kind === 'said'" class="tail" :right="role === 'user'" />
+            <!-- messageParts() escapes the text before adding its own tags -->
+            <div class="part-text" v-html="part.html" />
+          </div>
+        </template>
+        <div v-else-if="content" class="prose" :class="{ streaming }" @error.capture="onMediaError" v-html="html" />
         <div v-else class="typing" role="status" :aria-label="waitLabel">
+          <BubbleTail v-if="bubbles" class="tail" :right="role === 'user'" />
           <span class="dot" /><span class="dot" /><span class="dot" />
           <Transition name="line" mode="out-in">
             <span :key="waitLabel" class="typing-label">{{ waitLabel }}</span>
@@ -457,6 +487,9 @@ function nextSwipe(): void {
   background: var(--message-user-bg, var(--bg-card));
 }
 
+.portrait-side {
+  flex-shrink: 0;
+}
 .body {
   flex: 1;
   min-width: 0;
@@ -666,6 +699,139 @@ function nextSwipe(): void {
   background: var(--accent-strong);
   border-radius: 1px;
   animation: blink 1s steps(2) infinite;
+}
+
+/* --- Bubbles: the picture at the foot of the message, the characters on the left and the
+   user on the right. What is said has a bubble with its tail towards the picture; the
+   telling is written straight on the chat, which a veil behind it keeps legible (see
+   .chat.bubbles in pages/index.vue). */
+.message.bubbles {
+  --tone: var(--speaker, var(--accent-soft));
+  --bubble-bg: color-mix(in oklab, var(--bg-card) 90%, var(--tone));
+  --bubble-line: color-mix(in oklab, var(--bg-card) 52%, var(--tone));
+  align-self: flex-start;
+  gap: 20px;
+  max-width: min(94%, 690px);
+  padding: 6px 4px;
+  background: none;
+}
+.message.bubbles.user {
+  --tone: #a9cbee;
+  --bubble-bg: color-mix(in oklab, var(--bg-card) 72%, #3f86c4);
+  --bubble-line: color-mix(in oklab, var(--bg-card) 38%, #6fb2ea);
+  align-self: flex-end;
+  flex-direction: row-reverse;
+}
+/* Stretched beside the whole message, so the picture can follow a long one down the screen. */
+.bubbles .portrait-side {
+  display: flex;
+  align-items: flex-end;
+}
+/* Level with the last bubble, not with the row of buttons below it. */
+.message.bubbles:not(.wide):has(.foot) .portrait-side {
+  padding-bottom: 38px;
+}
+.bubbles .portrait-side > :deep(.avatar) {
+  position: sticky;
+  bottom: 10px;
+}
+.bubbles .body {
+  flex: 0 1 auto;
+  align-items: flex-start;
+  gap: 9px;
+}
+.bubbles.user .body {
+  align-items: flex-end;
+}
+.bubbles.wide {
+  width: 100%;
+}
+.bubbles.wide .body {
+  flex: 1;
+}
+.bubbles .editor,
+.bubbles .rewrite,
+.bubbles .off {
+  align-self: stretch;
+}
+.bubbles .off {
+  max-width: none;
+  margin-top: 0;
+}
+.bubbles .rewrite {
+  margin-top: 0;
+}
+.bubbles .head {
+  gap: 10px;
+  margin: 0 12px -4px;
+}
+.bubbles.user .head {
+  flex-direction: row-reverse;
+}
+.bubbles .foot {
+  flex-wrap: wrap;
+  margin-left: 12px;
+}
+
+.bubbles .part {
+  position: relative;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+.bubbles .said,
+.bubbles .typing {
+  position: relative;
+  padding: 13px 21px 14px;
+}
+/* The bubble itself is a layer under the text, so that its tail can be placed on the very
+   same box and their lines meet exactly, at any zoom of the screen. */
+.bubbles .said::before,
+.bubbles .typing::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--bubble-bg);
+  border: 1px solid var(--bubble-line);
+  border-radius: 27px 27px 27px 4px;
+}
+.bubbles.user .said::before {
+  border-radius: 27px 27px 4px 27px;
+}
+.bubbles .said {
+  color: color-mix(in oklab, var(--text) 84%, var(--tone));
+}
+.bubbles .told {
+  padding: 0 13px;
+  font-style: italic;
+  color: var(--text-soft);
+}
+.bubbles .told.upright {
+  font-style: normal;
+}
+.bubbles .told.upright :deep(em) {
+  font-style: italic;
+}
+.bubbles .told :deep(em) {
+  color: inherit;
+}
+.bubbles .said :deep(em) {
+  color: inherit;
+}
+.bubbles .said :deep(.aside) {
+  font-style: italic;
+  color: color-mix(in oklab, var(--text-action) 78%, var(--tone));
+}
+.bubbles .tail {
+  color: var(--bubble-line);
+  fill: var(--bubble-bg);
+}
+.bubbles .part-text,
+.bubbles .typing .dot,
+.bubbles .typing-label {
+  position: relative;
+}
+.bubbles .typing-label {
+  color: var(--text-muted);
 }
 
 .editor {

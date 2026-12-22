@@ -76,7 +76,7 @@ describe('settings', () => {
     expect(DEFAULT_SETTINGS.appearance).toMatchObject({ background: 'character', backgroundStrength: 50, backgroundVersion: 0 })
     // A settings file from before this option keeps its own choices and takes the default for this one.
     const older = merge(DEFAULT_SETTINGS, upgrade({ appearance: { characterColors: false, moods: true } } as never))
-    expect(older.appearance).toMatchObject({ characterColors: false, background: 'character', backgroundStrength: 50 })
+    expect(older.appearance).toMatchObject({ chatLayout: 'bubbles', characterColors: false, background: 'character', backgroundStrength: 50 })
     expect(merge(older, { appearance: { background: 'none' } }).appearance).toMatchObject({ background: 'none', backgroundStrength: 50, characterColors: false })
   })
 

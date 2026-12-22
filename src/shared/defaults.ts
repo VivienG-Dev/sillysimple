@@ -37,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
     meaningAnywhere: false,
   },
   appearance: {
+    chatLayout: 'bubbles',
     characterColors: true,
     moods: true,
     moodsByMeaning: true,
