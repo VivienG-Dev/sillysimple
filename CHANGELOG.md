@@ -55,6 +55,9 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### Better
 
+- **Whoever you speak to answers first.** In a chat with several characters, the first one of
+  the list always spoke first. Now it is the one your message names; name nobody, and it is
+  the one who spoke last.
 - **Searches empty in a click.** Every search field has a cross once something is typed;
   Escape does the same.
 - **A new look.** Rounder and calmer: the character list and the character's panel float

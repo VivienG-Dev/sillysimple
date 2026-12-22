@@ -79,7 +79,7 @@ function toggleTurns(event: Event): void {
 
     <label
       class="turns"
-      title="On: after your message, each character replies in turn. Off: the one who spoke last replies."
+      title="On: after your message, each character replies in turn, beginning with the one you speak to. Off: only that one replies. Name nobody, and it is the one who spoke last."
     >
       <input type="checkbox" :checked="chatStore.turnMode === 'round'" :disabled="chatStore.isBusy" @change="toggleTurns" />
       Everyone replies in turn

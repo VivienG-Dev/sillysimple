@@ -1,3 +1,4 @@
+import { namedIn, speakingOrder } from '@core/prompt/turns'
 import type { Character, ChatMember, ChatMessage, ChatOutcome, ChatSummary, GenerateRequest, ReplyProblem, Rewrite, RewriteKind, SceneDirection, TurnMode } from '@shared/types'
 
 // The conversation on screen. The main process owns the saved copy (SQLite):
@@ -115,11 +116,17 @@ export const useChatStore = defineStore('chat', () => {
     lookingAt.value = nextOnStage.value?.id ?? null
   }
 
-  /** Who answers a message of the user: everyone in turn, or the character who spoke last. */
-  function whoAnswers(chat: ChatSummary): string[] {
+  /**
+   * Who answers a message of the user, in order: everyone in turn, beginning with whoever it
+   * speaks to (see src/core/prompt/turns.ts), or one character only: the one it speaks to,
+   * else the one who spoke last. Someone in the background still only speaks when clicked.
+   */
+  function whoAnswers(chat: ChatSummary, text = ''): string[] {
     if (!isScene.value) return [chat.characterId]
-    const inTurn = members.value.filter((member) => !member.quiet).map((member) => member.character.id)
-    return turnMode.value === 'round' && inTurn.length > 0 ? inTurn : [lastSpeakerId(chat)]
+    const inTurn = members.value.filter((member) => !member.quiet).map((member) => member.character)
+    const last = lastSpeakerId(chat)
+    if (turnMode.value === 'round' && inTurn.length > 0) return speakingOrder(inTurn, last, text)
+    return [namedIn(text, inTurn)[0] ?? last]
   }
 
   async function saveScene(membersToSave: ChatMember[], mode: TurnMode): Promise<void> {
@@ -402,7 +409,7 @@ export const useChatStore = defineStore('chat', () => {
     // Shown at once under the persona's name; the main process saves it the same way.
     const userMessage = { ...createMessage('user', content), author: useSettingsStore().persona.name }
     messages.value.push(userMessage)
-    await takeTurns(chat.id, whoAnswers(chat), { userMessage: { id: userMessage.id, content } })
+    await takeTurns(chat.id, whoAnswers(chat, content), { userMessage: { id: userMessage.id, content } })
   }
 
   /**
@@ -428,7 +435,7 @@ export const useChatStore = defineStore('chat', () => {
 
     const userMessage = { ...createMessage('user', content), author: useSettingsStore().persona.name }
     messages.value.push(userMessage)
-    await takeTurns(chat.id, whoAnswers(chat), { direction, userMessage: { id: userMessage.id, content } })
+    await takeTurns(chat.id, whoAnswers(chat, content), { direction, userMessage: { id: userMessage.id, content } })
   }
 
   /** Makes one character of the chat speak now, whoever spoke last. */
@@ -482,7 +489,7 @@ export const useChatStore = defineStore('chat', () => {
   /** Generates what is missing after the user's last message. */
   async function retry(): Promise<void> {
     const chat = activeChat.value
-    if (canRetry.value && chat) await takeTurns(chat.id, whoAnswers(chat), {})
+    if (canRetry.value && chat) await takeTurns(chat.id, whoAnswers(chat, messages.value.at(-1)?.content), {})
   }
 
   let stopRequested = false
