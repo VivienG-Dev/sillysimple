@@ -3,10 +3,9 @@ import { Camera, Check, Globe, Plus, Search, Sparkles, Square, Trash2, X } from 
 import { MAX_PACK_CHARACTERS, MAX_PACK_SCENES, MAX_SCENE_CHARACTERS, readScene } from '@core/packs/pack'
 import type { Character, LorebookEntry, StoryPack } from '@shared/types'
 
-// "Make a story pack": three plain questions (who is in it, what they all know, how it can
-// start), and beside them the pack as the others will see it. Only the first question and a
-// name are needed. Saving keeps the pack in the library, ready to be played; "Share" on its
-// page makes the file.
+// A new story (a "story pack" in the code): who is in it, how it begins, what they all know,
+// and beside them the story as the others will see it. Only two characters and a name are
+// needed. Saving keeps it in the library, ready to be played; "Share" on its page makes the file.
 
 const route = useRoute('/packs/make')
 const router = useRouter()
@@ -26,18 +25,44 @@ interface SceneDraft {
   title: string
   text: string
   members: string[]
+  /** The chat it was taken from, with "Save as a story". */
+  chatId?: string
 }
 
 /** The pack being edited; null for a new one. */
 const editing = computed<StoryPack | null>(() => (typeof route.query.id === 'string' ? packsStore.find(route.query.id) : null))
 const start = editing.value?.own ? editing.value : null
 
+/**
+ * "Save as a story", in a chat with several characters: who is there and how it began are
+ * filled in. The scenario its first character came with was part of that beginning: it
+ * becomes a note, always sent, since a story does not use the scenarios of the cards.
+ */
+function fromChat(): { members: string[]; scene: SceneDraft | null; notes: LorebookEntry[] } | null {
+  const chat = chatStore.activeChat
+  if (start || !chat || route.query.chat !== chat.id) return null
+  const cast = chat.members.map((member) => member.characterId).filter((id) => charactersStore.characters.some((character) => character.id === id))
+  const owner = charactersStore.characters.find((character) => character.id === chat.characterId)
+  // Whoever plays it next has a name of their own.
+  const persona = settingsStore.persona.name.trim()
+  const anyone = (text: string): string => (persona ? text.replace(new RegExp(`(?<![\\p{L}\\p{N}])${persona.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}(?![\\p{L}\\p{N}])`, 'gu'), '{{user}}') : text)
+  const first = chatStore.messages[0]?.role === 'assistant' ? chatStore.messages[0] : undefined
+  const teller = first?.characterId ?? chat.characterId
+  const scenario = chat.ownScene ? '' : (owner?.scenario.trim() ?? '')
+  return {
+    members: cast,
+    scene: first ? { key: crypto.randomUUID(), id: null, title: '', text: anyone(first.content), members: [teller, ...cast.filter((id) => id !== teller)], chatId: chat.id } : null,
+    notes: scenario && owner ? [{ ...newLoreEntry(), name: 'How things stand', constant: true, content: scenario.replace(/\{\{\s*char\s*\}\}/gi, () => owner.name) }] : [],
+  }
+}
+const taken = fromChat()
+
 const name = ref(start?.name ?? '')
 const line = ref(start?.line ?? '')
 const author = ref(start?.author ?? '')
-const notes = ref<LorebookEntry[]>(toPlain(start?.notes ?? []))
-const members = ref<string[]>(start?.members.map((member) => member.key) ?? [])
-const scenes = ref<SceneDraft[]>(start?.scenes.map((scene) => ({ key: scene.id, id: scene.id, title: scene.title, text: scene.text, members: [...scene.members] })) ?? [])
+const notes = ref<LorebookEntry[]>(toPlain(start?.notes ?? taken?.notes ?? []))
+const members = ref<string[]>(start?.members.map((member) => member.key) ?? taken?.members ?? [])
+const scenes = ref<SceneDraft[]>(start?.scenes.map((scene) => ({ key: scene.id, id: scene.id, title: scene.title, text: scene.text, members: [...scene.members] })) ?? (taken?.scene ? [taken.scene] : []))
 
 /** The picture chosen here; null: the one there was is taken away; undefined: nothing changed. */
 const cover = ref<{ bytes: Uint8Array; url: string } | null | undefined>(undefined)
@@ -64,6 +89,17 @@ const offered = computed(() => {
   return all.filter((character, index) => index < OFFERED || members.value.includes(character.id))
 })
 
+// A story begins somewhere: its first scene is there to be written as soon as two are chosen.
+watch(
+  () => members.value.length,
+  (size) => {
+    const [scene] = scenes.value
+    if (start || size < 2) return
+    if (!scene) addScene()
+    else if (scenes.value.length === 1 && !scene.text.trim() && scene.members.length < MAX_SCENE_CHARACTERS) scene.members = members.value.slice(0, MAX_SCENE_CHARACTERS)
+  },
+)
+
 function toggle(id: string): void {
   if (!members.value.includes(id)) {
     if (members.value.length < MAX_PACK_CHARACTERS) members.value.push(id)
@@ -80,6 +116,14 @@ const worlds = computed(() =>
     .map((world) => ({ world, inside: cast.value.filter((character) => character.worldId === world.id) }))
     .filter(({ inside }) => inside.length > 0),
 )
+/** A note is being written by the model. */
+const noteBusy = ref(false)
+const noteSubject = () => ({
+  characters: cast.value.map(({ name: called, tagline, description, personality }) => ({ name: called, tagline, description, personality })),
+  shared: true,
+  known: worlds.value.flatMap(({ world }) => world.entries.filter((entry) => entry.enabled).map((entry) => entry.content)),
+  scenes: scenes.value.map((scene) => scene.text),
+})
 const together = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 const namesOf = (list: Character[]): string => together(list.map((character) => character.name))
 
@@ -114,7 +158,7 @@ function speakFirst(scene: SceneDraft, id: string): void {
 
 async function removeScene(scene: SceneDraft): Promise<void> {
   if (scene.text.trim()) {
-    const sure = await confirm({ title: `Remove ${scene.title.trim() ? `“${scene.title.trim()}”` : 'this scene'}?`, message: 'What is written in it is lost once you save the pack.', confirmLabel: 'Remove scene' })
+    const sure = await confirm({ title: `Remove ${scene.title.trim() ? `“${scene.title.trim()}”` : 'this scene'}?`, message: 'What is written in it is lost once you save the story.', confirmLabel: 'Remove scene' })
     if (!sure) return
   }
   scenes.value = scenes.value.filter((item) => item.key !== scene.key)
@@ -201,7 +245,7 @@ const count = (number: number, what: string): string => `${number} ${what}${numb
 const noteCount = computed(() => notes.value.filter(isWrittenEntry).length + worlds.value.reduce((total, { world }) => total + world.entries.length, 0))
 const summary = computed(() => {
   const parts = [count(cast.value.length, 'character'), ...(noteCount.value > 0 ? [count(noteCount.value, 'note')] : []), ...(readyScenes.value.length > 0 ? [count(readyScenes.value.length, 'scene')] : [])]
-  return `In the pack: ${parts.join(', ')}.`
+  return `In the story: ${parts.join(', ')}.`
 })
 
 // --- Saving -------------------------------------------------------------------------
@@ -223,7 +267,7 @@ async function saving(run: () => Promise<unknown>): Promise<void> {
 
 const readyScenes = computed(() => scenes.value.filter((scene) => scene.text.trim() && scene.members.length > 0))
 /** What is still missing, said beside the button rather than after a click. */
-const needed = computed(() => (cast.value.length < 2 ? 'Choose at least two characters.' : !name.value.trim() ? 'Give the pack a name.' : ''))
+const needed = computed(() => (cast.value.length < 2 ? 'Choose at least two characters.' : !name.value.trim() ? 'Give the story a name.' : ''))
 
 let leaving = false
 function save(): Promise<void> {
@@ -236,7 +280,7 @@ function save(): Promise<void> {
         author: author.value,
         members: members.value,
         notes: notes.value.filter(isWrittenEntry),
-        scenes: readyScenes.value.map(({ id, title, text, members: inScene }) => ({ id, title, text, members: inScene })),
+        scenes: readyScenes.value.map(({ id, title, text, members: inScene, chatId }) => ({ id, title, text, members: inScene, chatId })),
       },
       cover.value === undefined ? undefined : (cover.value?.bytes ?? null),
     )
@@ -246,10 +290,10 @@ function save(): Promise<void> {
   })
 }
 
-const cancel = (): Promise<unknown> => router.push(start ? `/packs/${start.id}` : '/library')
+const cancel = (): Promise<unknown> => router.push(start ? `/packs/${start.id}` : taken ? '/' : '/library')
 onBeforeRouteLeave(async () => {
   if (leaving || !isDirty()) return true
-  return confirm({ title: 'Discard your changes?', message: start ? `What you changed in ${start.name} has not been saved.` : 'This pack has not been saved.', confirmLabel: 'Discard changes' })
+  return confirm({ title: 'Discard your changes?', message: start ? `What you changed in ${start.name} has not been saved.` : 'This story has not been saved.', confirmLabel: 'Discard changes' })
 })
 onBeforeUnmount(() => {
   stopWriting()
@@ -261,12 +305,12 @@ onBeforeUnmount(() => {
   <div class="screen">
     <header class="top">
       <div class="top-text">
-        <h1 class="title-serif">{{ start ? `Edit ${start.name}` : 'Make a story pack' }}</h1>
-        <p class="hint">Several of your characters in one story, with scenes to play together. Keep it for yourself, or share it as one file.</p>
+        <h1 class="title-serif">{{ start ? `Edit ${start.name}` : 'New story' }}</h1>
+        <p class="hint">Put your characters in the same story. Play it as often as you like, or send it to someone as one file.</p>
       </div>
       <p v-if="problem || needed" class="needed" :class="{ problem }" role="status">{{ problem || needed }}</p>
       <button type="button" class="btn" @click="cancel">Cancel</button>
-      <button type="button" class="btn btn-primary" :disabled="busy || Boolean(needed) || writing !== null" @click="save">Save the pack</button>
+      <button type="button" class="btn btn-primary" :disabled="busy || Boolean(needed) || writing !== null || noteBusy" @click="save">Save the story</button>
     </header>
 
     <div class="columns">
@@ -297,24 +341,10 @@ onBeforeUnmount(() => {
           </div>
         </section>
 
-        <section v-if="cast.length > 0" aria-labelledby="q-know">
-          <div class="heading">
-            <h2 id="q-know" class="title-serif">What do they all know?</h2>
-            <span class="hint">Optional. Places, people, what happened. Only true in this pack: your characters stay as they are.</span>
-          </div>
-          <LorebookEditor v-model="notes" empty="Nothing yet. Start with a place everyone knows." />
-          <!-- What they share already, in the library: it comes along without being asked -->
-          <p v-for="{ world, inside } in worlds" :key="world.id" class="shared hint">
-            <Globe :size="14" :stroke-width="1.8" />
-            <span>{{ namesOf(inside) }} already {{ inside.length === 1 ? 'knows' : 'share' }} the world “{{ world.name }}”. It comes along by itself.</span>
-            <button type="button" class="undo" :aria-label="`Edit ${world.name}`" @click="editWorld(inside)">Edit it</button>
-          </p>
-        </section>
-
         <section v-if="cast.length > 0" aria-labelledby="q-start">
           <div class="heading">
-            <h2 id="q-start" class="title-serif">How can it start?</h2>
-            <span class="hint">Optional. Scenes with several of them; each one keeps their own openings too.</span>
+            <h2 id="q-start" class="title-serif">How does it begin?</h2>
+            <span class="hint">The first message of the chat, with several of them there. Add more scenes to have a choice.</span>
           </div>
 
           <div v-for="scene in scenes" :key="scene.key" class="box scene">
@@ -354,7 +384,7 @@ onBeforeUnmount(() => {
                 v-else
                 type="button"
                 class="btn btn-small"
-                :disabled="writing !== null || scene.members.length === 0 || chatStore.isBusy || !settingsStore.connection.model"
+                :disabled="writing !== null || noteBusy || scene.members.length === 0 || chatStore.isBusy || !settingsStore.connection.model"
                 :title="settingsStore.connection.model ? `${modelName} writes the first message, from who is in the scene` : 'Choose a model in Settings first'"
                 @click="writeScene(scene)"
               >
@@ -374,9 +404,23 @@ onBeforeUnmount(() => {
 
           <button v-if="scenes.length < MAX_PACK_SCENES" type="button" class="btn add-scene" @click="addScene"><Plus :size="14" :stroke-width="2" />{{ scenes.length === 0 ? 'Add a scene' : 'Add another scene' }}</button>
         </section>
+
+        <section v-if="cast.length > 0" aria-labelledby="q-know">
+          <div class="heading">
+            <h2 id="q-know" class="title-serif">What do they all know?</h2>
+            <span class="hint">Optional. Places, people, what happened. Only true in this story: your characters stay as they are.</span>
+          </div>
+          <LorebookEditor v-model="notes" empty="Nothing yet. Start with a place everyone knows." :subject="noteSubject" @writing="(busyNow) => (noteBusy = busyNow)" />
+          <!-- What they share already, in the library: it comes along without being asked -->
+          <p v-for="{ world, inside } in worlds" :key="world.id" class="shared hint">
+            <Globe :size="14" :stroke-width="1.8" />
+            <span>{{ namesOf(inside) }} already {{ inside.length === 1 ? 'knows' : 'share' }} the world “{{ world.name }}”. It comes along by itself.</span>
+            <button type="button" class="undo" :aria-label="`Edit ${world.name}`" @click="editWorld(inside)">Edit it</button>
+          </p>
+        </section>
       </main>
 
-      <aside class="preview" aria-label="The pack">
+      <aside class="preview" aria-label="The story">
         <div class="card">
           <div class="card-face">
             <PackStrip v-if="cast.length > 0 || coverUrl" class="front" :pack="preview" :letters="26" />
@@ -388,7 +432,7 @@ onBeforeUnmount(() => {
           </div>
           <input ref="fileInput" class="sr-only" type="file" accept="image/*" tabindex="-1" aria-hidden="true" @change="onCover" />
           <div class="card-body">
-            <label><span class="hint">Name of the pack</span><input v-model="name" class="field name" type="text" maxlength="80" placeholder="The Cinder Sea" @input="nameTyped = true" /></label>
+            <label><span class="hint">Name of the story</span><input v-model="name" class="field name" type="text" maxlength="80" placeholder="The Cinder Sea" @input="nameTyped = true" /></label>
             <label><span class="hint">In a sentence, optional</span><textarea v-model="line" class="field" rows="3" maxlength="240" placeholder="What it is about" /></label>
             <label><span class="hint">Made by, optional</span><input v-model="author" class="field" type="text" maxlength="60" placeholder="Your name or pseudonym" /></label>
           </div>

@@ -108,9 +108,9 @@ export async function openPack(file: string): Promise<StoryPack> {
 /** Makes these members the user's own characters, and keeps the pack. */
 export async function addPack(id: string, keys: string[]): Promise<StoryPack> {
   const before = await readSaved(id)
-  if (before?.own) throw new Error('This pack is made of your own characters.')
+  if (before?.own) throw new Error('This story is made of your own characters.')
   const source = opened.get(id)
-  if (!before && !source) throw new Error('This pack is not open any more. Open its file again.')
+  if (!before && !source) throw new Error('This story is not open any more. Open its file again.')
   const saved: AddedPack = before ?? { own: false, id, createdAt: Date.now(), characters: {}, worlds: {}, chats: {} }
 
   const file = before ? fileOf(id) : source!
@@ -154,13 +154,13 @@ export async function addPack(id: string, keys: string[]): Promise<StoryPack> {
 /** Saves a pack made here. `cover`: PNG bytes, null to take it away, undefined to leave it. */
 export async function savePack(draft: PackDraft, cover?: Uint8Array | null): Promise<StoryPack> {
   const before = draft.id ? await readSaved(draft.id) : null
-  if (draft.id && !before?.own) throw new Error('This pack cannot be edited.')
+  if (draft.id && !before?.own) throw new Error('This story cannot be edited.')
   const characters = await listCharacters()
   const known = new Set(characters.map((character) => character.id))
   const members = [...new Set(draft.members)].filter((id) => known.has(id))
-  if (!draft.name.trim()) throw new Error('The pack needs a name.')
-  if (members.length < 2) throw new Error('A pack needs at least two characters.')
-  if (members.length > MAX_PACK_CHARACTERS) throw new Error(`A pack can hold ${MAX_PACK_CHARACTERS} characters at most.`)
+  if (!draft.name.trim()) throw new Error('The story needs a name.')
+  if (members.length < 2) throw new Error('A story needs at least two characters.')
+  if (members.length > MAX_PACK_CHARACTERS) throw new Error(`A story can hold ${MAX_PACK_CHARACTERS} characters at most.`)
   if (cover && (cover.length > MAX_COVER_BYTES || !isPng(cover))) throw new Error('This picture cannot be used as a cover.')
 
   const scenes = draft.scenes
@@ -169,11 +169,13 @@ export async function savePack(draft: PackDraft, cover?: Uint8Array | null): Pro
       title: scene.title.trim(),
       text: scene.text.trim(),
       members: [...new Set(scene.members)].filter((id) => members.includes(id)).slice(0, MAX_SCENE_CHARACTERS),
+      chatId: scene.chatId,
     }))
     .filter((scene) => scene.text && scene.members.length > 0)
     .slice(0, MAX_PACK_SCENES)
 
   const kept = before?.own ? before : null
+  const taken = scenes.flatMap(({ id, chatId }) => (chatId ? [[id, chatId]] : []))
   const saved: OwnPack = {
     own: true,
     id: kept?.id ?? crypto.randomUUID(),
@@ -183,8 +185,8 @@ export async function savePack(draft: PackDraft, cover?: Uint8Array | null): Pro
     author: draft.author.trim(),
     members,
     notes: draft.notes.map((entry) => ({ ...entry, source: null })),
-    scenes,
-    chats: Object.fromEntries(Object.entries(kept?.chats ?? {}).filter(([scene]) => scenes.some((item) => item.id === scene))),
+    scenes: scenes.map(({ chatId: _chat, ...scene }) => scene),
+    chats: Object.fromEntries([...Object.entries(kept?.chats ?? {}), ...taken].filter(([scene]) => scenes.some((item) => item.id === scene))),
   }
   await mkdir(directory, { recursive: true })
   if (cover) await writeFile(coverOf(saved.id), cover)
@@ -196,7 +198,7 @@ export async function savePack(draft: PackDraft, cover?: Uint8Array | null): Pro
 /** Writes the pack as a file to share. */
 export async function writePackFile(id: string, target: string): Promise<void> {
   const saved = await readSaved(id)
-  if (!saved) throw new Error('This pack is not in your library any more.')
+  if (!saved) throw new Error('This story is not in your library any more.')
   if (!saved.own) return copyFile(fileOf(id), target)
 
   const all = await listCharacters()
@@ -344,8 +346,8 @@ type Zip = Awaited<ReturnType<typeof openZip>>
 /** Takes one file out, never a larger one than it should be: the pack comes from someone else. */
 async function readEntry(zip: Zip, name: string, most: number): Promise<Buffer> {
   const entry = zip.entries.find((item) => item.name === name)
-  if (!entry) throw new Error('This pack is incomplete: a file is missing in it.')
-  if (entry.size > most) throw new Error('This pack holds a file that is too large.')
+  if (!entry) throw new Error('This story is incomplete: a file is missing in it.')
+  if (entry.size > most) throw new Error('This story holds a file that is too large.')
   return zip.read(name)
 }
 
@@ -354,15 +356,15 @@ async function readPack(file: string): Promise<ReadPack> {
   if (known) return known
 
   const zip = await openZip(file).catch(() => {
-    throw new Error('This file is not a story pack, or it is damaged.')
+    throw new Error('This file is not a story made with SillySimple, or it is damaged.')
   })
   try {
-    if (!zip.entries.some((entry) => entry.name === 'pack.json')) throw new Error('This file is not a story pack.')
+    if (!zip.entries.some((entry) => entry.name === 'pack.json')) throw new Error('This file is not a story made with SillySimple.')
     let content: unknown
     try {
       content = JSON.parse((await readEntry(zip, 'pack.json', MAX_WORLD_BYTES)).toString('utf8'))
     } catch {
-      throw new Error('This file is not a story pack, or it is damaged.')
+      throw new Error('This file is not a story made with SillySimple, or it is damaged.')
     }
     const manifest = readManifest(content)
 
@@ -402,7 +404,7 @@ async function describe(saved: SavedPack, characters: Character[]): Promise<Stor
     scenes: saved.scenes.map((scene) => ({ ...scene, started: false })),
     notes,
     worlds: [
-      ...(notes.length > 0 ? [{ ...worldSummary({ id: '', name: 'In this pack', entries: notes }), inPack: true, members: people.map((character) => character.id) }] : []),
+      ...(notes.length > 0 ? [{ ...worldSummary({ id: '', name: 'In this story', entries: notes }), inPack: true, members: people.map((character) => character.id) }] : []),
       ...worlds.map(({ world, members }) => ({ ...worldSummary(world), members })),
     ],
     // The size tells one cover from the next one at the same address.

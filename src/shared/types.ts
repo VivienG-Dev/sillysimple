@@ -157,7 +157,21 @@ export interface PackDraft {
   members: string[]
   /** What everyone in it knows, in this pack only: their cards are not touched. */
   notes: LorebookEntry[]
-  scenes: { /** Null for a new one. */ id: string | null; title: string; text: string; members: string[] }[]
+  scenes: { /** Null for a new one. */ id: string | null; title: string; text: string; members: string[]; /** The chat this scene was taken from: "Continue" goes back to it. */ chatId?: string }[]
+}
+
+/** What the model reads of a character to write a note they know. */
+export type NoteAuthor = Pick<Character, 'name' | 'tagline' | 'description' | 'personality'>
+
+/** Asks the model for one note (see src/core/cards/writeNote.ts, which says what each field is). */
+export interface WriteNoteRequest {
+  /** As for WriteCharacterRequest. */
+  requestId: string
+  characters: NoteAuthor[]
+  shared: boolean
+  about: string
+  known: string[]
+  scenes: string[]
 }
 
 /** Asks the model for the first message of a scene (see sceneRequest). */

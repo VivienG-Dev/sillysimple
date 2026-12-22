@@ -80,6 +80,8 @@ export interface ChatDatabase {
   outfitOf(chatId: string, characterId: string): Kept | null
   setOutfit(chatId: string, characterId: string, outfit: Kept): ChatSummary | null
   /** Replaces what the user found wrong with the chat's replies, which each reply is reminded of. */
+  /** The chat becomes one of a story pack: its first message is a scene of it (see `ownScene`, `packId`). */
+  joinPack(chatId: string, packId: string): void
   setProblems(chatId: string, problems: ReplyProblem[]): ChatSummary | null
   /** How many of the chat's first messages the model has read for the story note and the user's tastes. */
   noticedCount(chatId: string): number
@@ -280,6 +282,7 @@ export function openChatDatabase(file: string): ChatDatabase {
   const updatePlace = db.prepare('UPDATE chats SET place = ?, place_before = ?, place_message = ? WHERE id = ?')
   const selectOutfits = db.prepare('SELECT outfits FROM chats WHERE id = ?')
   const updateOutfits = db.prepare('UPDATE chats SET outfits = ? WHERE id = ?')
+  const joinPack = db.prepare('UPDATE chats SET pack_id = ?, own_scene = 1 WHERE id = ?')
   const updateProblems = db.prepare('UPDATE chats SET problems = ? WHERE id = ?')
   const selectNoticed = db.prepare('SELECT noticed_count FROM chats WHERE id = ?')
   const updateNoticed = db.prepare('UPDATE chats SET noticed_count = ? WHERE id = ?')
@@ -536,6 +539,8 @@ export function openChatDatabase(file: string): ChatDatabase {
       const row = selectChat.get(chatId)
       return row ? toSummary(row) : null
     },
+
+    joinPack: (chatId, packId) => void joinPack.run(packId, chatId),
 
     setProblems(chatId, problems) {
       const kept = cleanProblems(problems)

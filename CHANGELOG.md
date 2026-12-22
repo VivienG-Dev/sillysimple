@@ -13,11 +13,15 @@ What changes from one version of SillySimple to the next. The installers are on
   too long. The reply is written again without that, the first version stays one arrow away,
   and the rest of the chat keeps to it. What the chat keeps to is shown under the reply,
   and goes away with its ×.
-- **Story packs.** Several characters, the world they share and scenes to play together, in one
-  file. *Make a story pack*, in the library, asks three things: who is in it, what they all
-  know (in this pack only: their cards are not changed), how it can start; the model can write a scene. Keep it for yourself or *Share* it:
-  whoever gets the file drops it in their library, leaves out whom they like, and plays.
-  Each character becomes an ordinary one, with their own openings, to play alone or together.
+- **Stories.** Several of your characters in one story. *New story*, in the library, asks who
+  is in it, how it begins (the model can write it) and what they all know, in this story
+  only: their cards are not changed. Then *Play*, as often as you like, or *Share*: one file
+  that someone else drops in their library, leaving out whom they like. *Save as a story*, in
+  a chat with several characters, makes one of how that chat began. Each character is still
+  played alone too.
+- **Notes written for you.** *Write one for me*, in a lorebook, a shared world or the notes of
+  a story: the model writes one that fits the characters and the notes there are. Type a
+  title or keywords first and it writes about that. *Undo* puts back what was there.
 - **Shared worlds.** Characters who live in the same place can share what they know of it.
   In the *Lorebook* of a character, *Shared world* creates one: give it a name, choose who
   is in it, write its places and events once. Change a note, and it changes for everyone.

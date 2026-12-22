@@ -189,6 +189,18 @@ function keepNote(index: number): void {
   loreView.value = 'own'
 }
 
+/** The model is writing a note: not the moment to save. */
+const noteBusy = ref(false)
+const asAuthor = ({ name, tagline, description, personality }: Pick<Character, 'name' | 'tagline' | 'description' | 'personality'>) => ({ name, tagline, description, personality })
+const contents = (entries: LorebookEntry[]): string[] => entries.filter((entry) => entry.enabled).map((entry) => entry.content)
+/** What the model reads to write a note only this character knows, or one their world knows. */
+const ownSubject = () => ({ characters: [asAuthor(draft.value)], shared: false, scenes: [draft.value.scenario], known: contents(world.value?.entries ?? []) })
+const worldSubject = () => ({
+  characters: [draft.value, ...charactersStore.characters.filter((character) => world.value?.members.includes(character.id))].map(asAuthor),
+  shared: true,
+  scenes: [],
+})
+
 /** A picture picked in this window, not saved yet. */
 const picture = ref<{ bytes: Uint8Array; url: string } | null>(null)
 const saving = ref(false)
@@ -712,13 +724,13 @@ function finish(): void {
           v-if="original"
           type="button"
           class="btn"
-          :disabled="saving || assistBusy"
+          :disabled="saving || assistBusy || noteBusy"
           :title="`Keep ${original.name} as they are, and save this as another character`"
           @click="save(true)"
         >
           Save as new character
         </button>
-        <button type="button" class="btn btn-primary save" :class="{ saved }" :disabled="saving || assistBusy" @click="save()">
+        <button type="button" class="btn btn-primary save" :class="{ saved }" :disabled="saving || assistBusy || noteBusy" @click="save()">
           <template v-if="saved"><Check class="saved-tick" :size="15" :stroke-width="2.8" />Saved</template>
           <template v-else-if="saving">Saving…</template>
           <template v-else>{{ original ? 'Save' : 'Create character' }}</template>
@@ -781,7 +793,7 @@ function finish(): void {
                     v-else
                     type="button"
                     class="suggest"
-                    :disabled="assistBusy || !canWritePart"
+                    :disabled="assistBusy || noteBusy || !canWritePart"
                     :title="canWritePart ? `${modelName} suggests tags from the rest of the card` : 'Give the character a name or a description first'"
                     @click="writePart('tags')"
                   >
@@ -894,7 +906,7 @@ function finish(): void {
                   v-else
                   type="button"
                   class="write"
-                  :disabled="assistBusy || !canWritePart"
+                  :disabled="assistBusy || noteBusy || !canWritePart"
                   :title="canWritePart ? `${modelName} writes one more way to begin, different from the ones there are` : 'Give the character a name or a description first'"
                   @click="writePart('greeting')"
                 >
@@ -975,7 +987,9 @@ function finish(): void {
                     empty="No notes yet."
                     pass="share"
                     :pass-label="world ? `Share with everyone in ${world.name || 'the world'}` : 'Share with other characters'"
+                    :subject="ownSubject"
                     @pass="shareNote"
+                    @writing="(busy) => (noteBusy = busy)"
                   />
                 </template>
                 <template v-else>
@@ -991,7 +1005,9 @@ function finish(): void {
                       empty="Nothing yet. Start with a place everyone knows."
                       pass="keep"
                       :pass-label="`Keep for ${selfName} only`"
+                      :subject="worldSubject"
                       @pass="keepNote"
+                      @writing="(busy) => (noteBusy = busy)"
                     />
                   </WorldEditor>
                 </template>

@@ -76,6 +76,7 @@ const api: SillyApi = {
     list: () => ipcRenderer.invoke(IPC.worldsList),
     save: (draft) => ipcRenderer.invoke(IPC.worldsSave, draft),
     remove: (id) => ipcRenderer.invoke(IPC.worldsRemove, id),
+    writeNote: (request) => ipcRenderer.invoke(IPC.worldsWriteNote, request),
   },
 
   packs: {

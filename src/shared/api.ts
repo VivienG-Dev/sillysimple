@@ -42,6 +42,7 @@ import type {
   WorldDraft,
   WriteCharacterOutcome,
   WriteCharacterRequest,
+  WriteNoteRequest,
   WriteSceneRequest,
 } from './types'
 
@@ -203,6 +204,8 @@ export interface SillyApi {
     save(draft: WorldDraft): Promise<World>
     /** Moves the world's file to the system trash. The characters who were in it stay, without it. */
     remove(id: string): Promise<void>
+    /** Has the model write one note, to be read with readNote(). Works like `characters.write`. */
+    writeNote(request: WriteNoteRequest): Promise<WriteCharacterOutcome>
   }
 
   /** Story packs: several characters, their world and scenes to start from, in one file (see src/main/packs.ts). */

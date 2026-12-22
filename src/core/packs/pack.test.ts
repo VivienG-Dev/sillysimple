@@ -16,8 +16,8 @@ describe('pack.json', () => {
   })
 
   it('refuses what is not a pack, and says when the app is too old', () => {
-    expect(() => readManifest({ app: 'SillySimple' })).toThrow('not a story pack')
-    expect(() => readManifest({ ...writeManifest(manifest), id: '../../settings' })).toThrow('not a story pack')
+    expect(() => readManifest({ app: 'SillySimple' })).toThrow('not a story')
+    expect(() => readManifest({ ...writeManifest(manifest), id: '../../settings' })).toThrow('not a story')
     expect(() => readManifest({ ...writeManifest(manifest), format: PACK_FORMAT + 1 })).toThrow('newer version')
     expect(() => readManifest({ ...writeManifest(manifest), characters: [] })).toThrow('no characters')
   })

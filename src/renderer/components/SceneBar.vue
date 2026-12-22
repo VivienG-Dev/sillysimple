@@ -1,10 +1,14 @@
 <script setup lang="ts">
-import { Volume2, VolumeX, X } from '@lucide/vue'
+import { BookOpen, Volume2, VolumeX, X } from '@lucide/vue'
 
 // The band under the chat's title when several characters are in the chat: who is
 // there, a click to make one of them speak, and how they take turns.
 
+const router = useRouter()
 const chatStore = useChatStore()
+const packsStore = usePacksStore()
+/** The story this chat is part of already: then there is none to make of it. */
+const story = computed(() => packsStore.find(chatStore.activeChat?.packId ?? ''))
 
 function toggleTurns(event: Event): void {
   void chatStore.setTurnMode((event.target as HTMLInputElement).checked ? 'round' : 'last')
@@ -58,6 +62,20 @@ function toggleTurns(event: Event): void {
         <X :size="13" :stroke-width="2.2" />
       </button>
     </div>
+
+    <button
+      v-if="!story"
+      type="button"
+      class="as-story"
+      title="Keep these characters and how this chat began, to play it again or give it to someone"
+      :disabled="chatStore.isBusy"
+      @click="router.push({ path: '/packs/make', query: { chat: chatStore.activeChatId } })"
+    >
+      <BookOpen :size="13" :stroke-width="2" />Save as a story
+    </button>
+    <button v-else type="button" class="as-story" :title="`The page of ${story.name}`" @click="router.push(`/packs/${story.id}`)">
+      <BookOpen :size="13" :stroke-width="2" />Open the story
+    </button>
 
     <label
       class="turns"
@@ -137,6 +155,23 @@ function toggleTurns(event: Event): void {
 }
 .tool[aria-pressed='true'] {
   color: var(--warning-text);
+}
+
+.as-story {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 32px;
+  padding: 0 12px;
+  background: none;
+  border: none;
+  border-radius: var(--radius-pill);
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--accent-text);
+}
+.as-story:hover:not(:disabled) {
+  background: var(--bg-button);
 }
 
 .turns {

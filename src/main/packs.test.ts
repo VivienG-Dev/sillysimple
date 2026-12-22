@@ -86,6 +86,13 @@ describe('a pack made here', () => {
     expect(pack.scenes[0]!.members).toEqual([maren.id])
   })
 
+  it('made from a chat, goes back to that chat', async () => {
+    const id = await makePack({ scenes: [{ id: null, title: '', text: 'Rain.', members: [maren.id, ashby.id], chatId: 'chat-9' }] })
+    const [scene] = (await getPack(id))!.scenes
+    expect(await sceneChat(id, scene!.id)).toBe('chat-9')
+    expect(scene).not.toHaveProperty('chatId')
+  })
+
   it('shares nothing that only concerns its maker', async () => {
     await makePack()
     const zip = await openZip(file)
@@ -192,11 +199,11 @@ describe('a pack received from someone', () => {
   it('refuses another file with a clear message', async () => {
     const text = join(mkdtempSync(join(tmpdir(), 'other-')), 'notes.storypack')
     writeFileSync(text, 'hello, this is only a text file, and rather a short one')
-    await expect(openPack(text)).rejects.toThrow('not a story pack')
+    await expect(openPack(text)).rejects.toThrow('not a story')
     const zip = await createZip(text)
     await zip.add('hello.txt', Buffer.from('hello'))
     await zip.close()
-    await expect(openPack(text)).rejects.toThrow('not a story pack')
+    await expect(openPack(text)).rejects.toThrow('not a story')
     await expect(addPack('../settings', ['0'])).rejects.toThrow('not open any more')
   })
 })

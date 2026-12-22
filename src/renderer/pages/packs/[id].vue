@@ -4,7 +4,8 @@ import { applyMacros } from '@core/prompt/macros'
 import { plainLines } from '@core/cards/parseCard'
 import type { PackMember, PackScene } from '@shared/types'
 
-// A story pack: who is in it, the scenes they play together, the world they share.
+// A story (a "story pack" in the code): how it begins and a big Play first, then who is in it
+// and what they know. It is something to play, not a folder of cards (Vivien, 22 December).
 // The same page before and after its characters are added, so that nothing has to be found
 // again: "Add to my library" turns into "Play alone" under each one and "Play" on each scene
 // (Vivien, 21 December: "faut pouvoir jouer perso séparer au besoin").
@@ -88,12 +89,14 @@ const memberOf = (key: string): PackMember | undefined => pack.value?.members.fi
 function missing(scene: PackScene): string[] {
   return scene.members.map(memberOf).flatMap((member) => (member && (pack.value!.added ? member.characterId === null : leftOut.value.includes(member.key)) ? [member.name] : []))
 }
+/** What the big button plays: the scene gone back to last, or the first one. */
+const main = computed(() => pack.value?.scenes.find((scene) => scene.started) ?? pack.value?.scenes[0])
 const together = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
 /** The start of a message, as plain words, with the names in place. */
-function startOf(text: string, char: string): string {
+function startOf(text: string, char: string, length = 170): string {
   const plain = plainLines(applyMacros(text, { char, user: settingsStore.persona.name })).join(' ').replace(/[*_~`]/g, '')
-  return plain.length > 170 ? `${plain.slice(0, 170).replace(/\s+\S*$/, '')}…` : plain
+  return plain.length > length ? `${plain.slice(0, length).replace(/\s+\S*$/, '')}…` : plain
 }
 
 // --- The world, sharing, removing --------------------------------------------------
@@ -114,7 +117,7 @@ watch(characterEditor.editing, (now, before) => {
 
 function share(): Promise<void> {
   return attempt(async () => {
-    if (await window.api.packs.share(pack.value!.id)) toast.show('The pack is saved. Send the file to whoever you like.', 4000)
+    if (await window.api.packs.share(pack.value!.id)) toast.show('The story is saved. Send the file to whoever you like.', 4000)
   })
 }
 
@@ -124,8 +127,8 @@ async function remove(): Promise<void> {
   const option = { label: `Also delete ${brought.length === 1 ? brought[0]!.name : `its ${brought.length} characters`}, with your chats`, checked: false }
   const sure = await confirm({
     title: `Delete “${current.name}”?`,
-    message: 'The scenes and the notes of the pack go. Its characters stay in your library, with your chats.',
-    confirmLabel: 'Delete the pack',
+    message: 'How it begins and what they know in it go. Its characters stay in your library, with your chats.',
+    confirmLabel: 'Delete the story',
     ...(!current.own && brought.length > 0 && { option }),
   })
   if (!sure) return
@@ -153,7 +156,7 @@ const tintOf = useCardTints(() =>
         <div class="banner-text">
           <h1 class="title-serif">{{ pack.name }}</h1>
           <p v-if="pack.line" class="line">{{ pack.line }}</p>
-          <p class="by">Story pack{{ pack.author ? ` by ${pack.author}` : pack.own ? ', made by you' : '' }}</p>
+          <p class="by">Story{{ pack.author ? ` by ${pack.author}` : pack.own ? ', made by you' : '' }}</p>
           <div class="banner-foot">
             <template v-if="!pack.added">
               <button type="button" class="btn btn-primary add" :disabled="busy || taken.length === 0" @click="add(taken)">
@@ -162,10 +165,16 @@ const tintOf = useCardTints(() =>
               <span class="hint">Each one becomes a character of yours, to play alone or together.</span>
             </template>
             <template v-else>
+              <button v-if="main && missing(main).length === 0" type="button" class="btn btn-primary add" :disabled="busy" @click="play(main)">
+                <component :is="main.started ? MessageCircle : Play" :size="16" :stroke-width="2" :fill="main.started ? 'none' : 'currentColor'" />{{ main.started ? 'Continue' : 'Play' }}
+              </button>
+              <button v-if="main?.started && missing(main).length === 0" type="button" class="btn" :disabled="busy" @click="play(main, true)">Start again</button>
+              <button v-if="!main && pack.own" type="button" class="btn btn-primary add" @click="editPack">Write how it begins</button>
+              <span class="gap" />
               <button v-if="pack.own" type="button" class="btn" @click="editPack">
                 <Pencil :size="14" :stroke-width="2" />Edit
               </button>
-              <button type="button" class="btn" :disabled="busy" title="Save the pack as a file, to send to someone" @click="share">
+              <button type="button" class="btn" :disabled="busy" title="Save the story as a file, to send to someone" @click="share">
                 <Share :size="14" :stroke-width="2" />Share
               </button>
               <button type="button" class="btn btn-ghost" :disabled="busy || chatStore.isBusy" @click="remove">
@@ -179,12 +188,36 @@ const tintOf = useCardTints(() =>
 
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
 
-      <div class="columns">
+      <section v-if="pack.scenes.length > 0" aria-labelledby="begins">
+        <div class="heading">
+          <h2 id="begins" class="title-serif">How it begins</h2>
+          <span v-if="pack.scenes.length > 1" class="hint">Choose one. Each has a chat of its own.</span>
+        </div>
+        <div class="scenes" :class="{ several: pack.scenes.length > 1 }">
+          <article v-for="scene in pack.scenes" :key="scene.id" class="scene" :class="{ out: missing(scene).length > 0 }">
+            <h3 v-if="scene.title" class="scene-title">{{ scene.title }}</h3>
+            <p class="scene-start">{{ startOf(scene.text, memberOf(scene.members[0]!)?.name ?? '', 420) }}</p>
+            <div class="scene-foot">
+              <p class="hint">
+                {{ missing(scene).length > 0 ? `Needs ${together(missing(scene))}` : `With ${together(scene.members.map((key) => memberOf(key)?.name ?? '').filter(Boolean))}` }}
+              </p>
+              <template v-if="pack.scenes.length > 1 && pack.added && missing(scene).length === 0">
+                <button v-if="scene.started" type="button" class="again" :disabled="busy" @click="play(scene, true)">Start again</button>
+                <button type="button" class="btn btn-small" :disabled="busy" :aria-label="`${scene.started ? 'Continue' : 'Play'} ${scene.title}`" @click="play(scene)">
+                  <component :is="scene.started ? MessageCircle : Play" :size="13" :stroke-width="2" :fill="scene.started ? 'none' : 'currentColor'" />{{ scene.started ? 'Continue' : 'Play' }}
+                </button>
+              </template>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      <div class="columns" :class="{ wide: pack.worlds.length === 0 }">
         <section aria-labelledby="who">
           <div class="heading">
             <h2 id="who" class="title-serif">Characters</h2>
             <span v-if="!pack.added" class="hint">Leave out the ones you don’t want. You can add them later.</span>
-            <span v-else class="hint">Each one is in your library, like any other.</span>
+            <span v-else class="hint">Each one is also yours to play with alone.</span>
           </div>
           <div class="people">
             <article
@@ -214,7 +247,7 @@ const tintOf = useCardTints(() =>
                   >
                     <Check v-if="!leftOut.includes(member.key)" :size="13" :stroke-width="2.4" />{{ leftOut.includes(member.key) ? 'Left out' : 'Taking' }}
                   </button>
-                  <button v-else-if="member.characterId" type="button" class="btn btn-small btn-primary" :aria-label="`Play with ${member.name} alone`" @click="playAlone(member)">
+                  <button v-else-if="member.characterId" type="button" class="btn btn-small" :aria-label="`Play with ${member.name} alone`" @click="playAlone(member)">
                     Play alone
                   </button>
                   <button v-else type="button" class="btn btn-small" :disabled="busy" :aria-label="`Add ${member.name}`" @click="add([member])">
@@ -226,39 +259,15 @@ const tintOf = useCardTints(() =>
           </div>
         </section>
 
-        <div class="side">
-          <section v-if="pack.scenes.length > 0" aria-labelledby="together">
-            <div class="heading">
-              <h2 id="together" class="title-serif">Together</h2>
-              <span class="hint">Scenes to start from</span>
-            </div>
-            <div class="box scenes">
-              <div v-for="scene in pack.scenes" :key="scene.id" class="scene" :class="{ out: missing(scene).length > 0 }">
-                <div class="scene-text">
-                  <p class="scene-title">{{ scene.title || 'A scene' }}</p>
-                  <p class="scene-start">{{ startOf(scene.text, memberOf(scene.members[0]!)?.name ?? '') }}</p>
-                  <p class="scene-who">
-                    {{ missing(scene).length > 0 ? `Needs ${together(missing(scene))}` : together(scene.members.map((key) => memberOf(key)?.name ?? '').filter(Boolean)) }}
-                  </p>
-                </div>
-                <div v-if="pack.added && missing(scene).length === 0" class="scene-actions">
-                  <button type="button" class="btn btn-small btn-primary" :disabled="busy" :aria-label="`${scene.started ? 'Continue' : 'Play'} ${scene.title}`" @click="play(scene)">
-                    <component :is="scene.started ? MessageCircle : Play" :size="13" :stroke-width="2" :fill="scene.started ? 'none' : 'currentColor'" />{{ scene.started ? 'Continue' : 'Play' }}
-                  </button>
-                  <button v-if="scene.started" type="button" class="again" :disabled="busy" @click="play(scene, true)">Start again</button>
-                </div>
-              </div>
-            </div>
-          </section>
-
+        <div v-if="pack.worlds.length > 0" class="side">
           <section v-if="pack.worlds.length > 0" aria-labelledby="world">
             <div class="heading"><h2 id="world" class="title-serif">What they know</h2></div>
             <div class="box">
               <div v-for="world in pack.worlds" :key="world.name" class="world">
                 <Globe :size="16" :stroke-width="1.8" />
-                <div class="scene-text">
-                  <p class="scene-title">{{ world.name }}</p>
-                  <p class="scene-start">
+                <div class="world-text">
+                  <p class="world-name">{{ world.name }}</p>
+                  <p class="hint">
                     {{ world.notes }} {{ world.notes === 1 ? 'note' : 'notes' }} {{ world.inPack ? 'known, in this story only, by' : 'shared by' }} {{ together(world.members.map((key) => memberOf(key)?.name ?? '').filter(Boolean)) }}
                   </p>
                   <p v-if="world.topics.length > 0" class="scene-who">{{ world.topics.join(', ') }}</p>
@@ -359,6 +368,12 @@ h1 {
   font-size: 14px;
   font-weight: 600;
 }
+.add svg {
+  flex-shrink: 0;
+}
+.gap {
+  flex: 1;
+}
 .faces {
   flex: 0 0 42%;
 }
@@ -376,6 +391,9 @@ h1 {
   grid-template-columns: minmax(0, 1fr) minmax(300px, 380px);
   gap: 28px;
   align-items: start;
+}
+.columns.wide {
+  grid-template-columns: minmax(0, 1fr);
 }
 .heading {
   display: flex;
@@ -481,14 +499,12 @@ h3 {
   border: 1px solid var(--border-field);
   border-radius: var(--radius-xl);
 }
-.scene,
 .world {
   display: flex;
   align-items: center;
   gap: 14px;
   padding: 13px 0;
 }
-.scene + .scene,
 .world + .world {
   border-top: 1px solid var(--border);
 }
@@ -498,35 +514,55 @@ h3 {
   margin-top: 1px;
   color: var(--accent-soft);
 }
-.scene-text {
+.world-text {
   flex: 1;
   min-width: 0;
 }
-.scene-title {
+.world-name {
   font-size: 14px;
   font-weight: 600;
-}
-.scene-start {
-  display: -webkit-box;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
-  line-clamp: 2;
-  overflow: hidden;
-  margin-top: 3px;
-  font-size: 12.5px;
-  color: var(--text-muted);
 }
 .scene-who {
   margin-top: 4px;
   font-size: 12px;
   color: var(--text-soft);
 }
-.scene-actions {
-  flex-shrink: 0;
+
+.scenes.several {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+  gap: 14px;
+}
+.scene {
   display: flex;
   flex-direction: column;
+  gap: 8px;
+  padding: 18px 22px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-field);
+  border-radius: var(--radius-xl);
+}
+.scene-start {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 5;
+  line-clamp: 5;
+  overflow: hidden;
+  max-width: 820px;
+  font-family: var(--font-prose);
+  font-size: 16.5px;
+  line-height: 1.5;
+  color: var(--text-prose);
+}
+.scene-foot {
+  display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 12px;
+  min-height: 30px;
+  margin-top: auto;
+}
+.scene-foot .hint {
+  flex: 1;
 }
 .again {
   padding: 0;

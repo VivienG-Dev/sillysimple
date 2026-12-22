@@ -37,7 +37,7 @@ export interface ManifestScene {
   characters: number[]
 }
 
-const NOT_A_PACK = 'This file is not a story pack.'
+const NOT_A_PACK = 'This file is not a story made with SillySimple.'
 
 export function writeManifest(pack: PackManifest): Record<string, unknown> {
   return { app: 'SillySimple', kind: 'story pack', format: PACK_FORMAT, ...pack }
@@ -50,7 +50,7 @@ export function writeManifest(pack: PackManifest): Record<string, unknown> {
 export function readManifest(json: unknown): PackManifest {
   if (!isRecord(json) || json['kind'] !== 'story pack') throw new Error(NOT_A_PACK)
   if (typeof json['format'] !== 'number') throw new Error(NOT_A_PACK)
-  if (json['format'] > PACK_FORMAT) throw new Error('This pack was made with a newer version of SillySimple. Update the app, then open it.')
+  if (json['format'] > PACK_FORMAT) throw new Error('This story was made with a newer version of SillySimple. Update the app, then open it.')
 
   const id = line(json['id'], 64)
   if (!/^[a-z0-9-]{8,64}$/i.test(id)) throw new Error(NOT_A_PACK)
@@ -59,7 +59,7 @@ export function readManifest(json: unknown): PackManifest {
     .filter((item) => typeof item['file'] === 'string')
     .slice(0, MAX_PACK_CHARACTERS)
     .map((item) => ({ file: item['file'] as string, ...(typeof item['world'] === 'string' && { world: item['world'] }) }))
-  if (characters.length === 0) throw new Error('This pack has no characters in it.')
+  if (characters.length === 0) throw new Error('This story has no characters in it.')
 
   const scenes = list(json['scenes'])
     .map((item): ManifestScene => ({
@@ -72,7 +72,7 @@ export function readManifest(json: unknown): PackManifest {
 
   return {
     id,
-    name: line(json['name'], 80) || 'Story pack',
+    name: line(json['name'], 80) || 'Story',
     line: line(json['line'], 240),
     author: line(json['author'], 60),
     characters,

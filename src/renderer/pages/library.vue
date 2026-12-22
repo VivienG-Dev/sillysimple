@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpen, CopyPlus, Heart, MessageCircle, Pencil, Play, Plus, Search, Trash2, Upload, UserRoundPlus } from '@lucide/vue'
+import { BookOpen, CopyPlus, Heart, MessageCircle, Pencil, Play, Plus, Search, Trash2, Upload } from '@lucide/vue'
 import { applyMacros } from '@core/prompt/macros'
 import { PACK_EXTENSION } from '@core/packs/pack'
 import type { Character, ImportResult, Scenario, StoryPack } from '@shared/types'
@@ -170,7 +170,7 @@ async function importFiles(files: File[]): Promise<void> {
   try {
     const cards = files.filter((file) => !isPack(file))
     if (cards.length > 0) lastImport.value = await charactersStore.importFiles(cards)
-    // A story pack opens on its page, where its characters are chosen. One at a time.
+    // A story opens on its page, where its characters are chosen. One at a time.
     const pack = files.find(isPack)
     if (pack) await router.push(`/packs/${(await packsStore.openFile(pack)).id}`)
   } catch (error) {
@@ -242,10 +242,10 @@ function onDrop(event: DragEvent): void {
           type="button"
           class="btn"
           :disabled="charactersStore.characters.length < 2"
-          :title="charactersStore.characters.length < 2 ? 'You need at least two characters' : 'Several of your characters, their world and scenes to play together'"
+          :title="charactersStore.characters.length < 2 ? 'You need at least two characters' : 'Several of your characters in one story, to play together'"
           @click="router.push('/packs/make')"
         >
-          <BookOpen :size="14" :stroke-width="2" />Make a story pack
+          <BookOpen :size="14" :stroke-width="2" />New story
         </button>
         <button type="button" class="btn btn-primary" @click="characterEditor.open(null)">
           <Plus :size="14" :stroke-width="2" />New character
@@ -274,10 +274,35 @@ function onDrop(event: DragEvent): void {
         <button type="button" class="dismiss" @click="lastImport = null">Dismiss</button>
       </div>
 
+      <section v-if="packsStore.packs.length > 0 || charactersStore.characters.length >= 2" class="ready" aria-labelledby="packs-title">
+        <div class="ready-heading">
+          <h2 id="packs-title">Stories</h2>
+          <span class="count">Several characters in one story. Play it, start it again, or give it to someone.</span>
+        </div>
+        <button v-if="packsStore.packs.length === 0" type="button" class="invite" @click="router.push('/packs/make')">
+          <BookOpen :size="20" :stroke-width="1.8" />
+          <span class="invite-text">
+            <span class="card-name">Put your characters in the same story</span>
+            <span class="card-tagline">Choose who is in it, write how it begins, and play. You can also send it to a friend as one file.</span>
+          </span>
+          <Plus :size="16" :stroke-width="2" />
+        </button>
+        <div v-else class="packs">
+          <button v-for="pack in packsStore.packs" :key="pack.id" type="button" class="pack" @click="router.push(`/packs/${pack.id}`)">
+            <PackStrip class="pack-face" :pack="pack" :letters="24" />
+            <span class="pack-body">
+              <span class="card-name">{{ pack.name }}</span>
+              <span class="card-tagline">{{ pack.line || whoIsIn(pack) }}</span>
+              <span class="pack-extras">{{ pack.line ? whoIsIn(pack) : `${pack.members.length} characters` }}</span>
+            </span>
+          </button>
+        </div>
+      </section>
+
       <section v-if="readyToPlay.length > 0" class="ready" aria-labelledby="ready-title">
         <div class="ready-heading">
           <h2 id="ready-title">Ready to play</h2>
-          <span class="count">Stories that come with the app. Pick one and start: it becomes yours to change.</span>
+          <span class="count">Characters that come with the app. Pick one and start: it becomes yours to change.</span>
         </div>
         <div ref="scenarioGrid" class="scenarios">
           <article v-for="scenario in shownScenarios" :key="scenario.id" class="scenario">
@@ -322,25 +347,8 @@ function onDrop(event: DragEvent): void {
           :aria-expanded="showAll"
           @click="showAll = !showAll"
         >
-          {{ showAll ? 'Show fewer' : `Show all ${readyToPlay.length} stories` }}
+          {{ showAll ? 'Show fewer' : `Show all ${readyToPlay.length}` }}
         </button>
-      </section>
-
-      <section v-if="packsStore.packs.length > 0" class="ready" aria-labelledby="packs-title">
-        <div class="ready-heading">
-          <h2 id="packs-title">Story packs</h2>
-          <span class="count">Characters who share a story. Play them together, or each one alone.</span>
-        </div>
-        <div class="packs">
-          <button v-for="pack in packsStore.packs" :key="pack.id" type="button" class="pack" @click="router.push(`/packs/${pack.id}`)">
-            <PackStrip class="pack-face" :pack="pack" :letters="24" />
-            <span class="pack-body">
-              <span class="card-name">{{ pack.name }}</span>
-              <span class="card-tagline">{{ pack.line || whoIsIn(pack) }}</span>
-              <span class="pack-extras">{{ pack.members.length }} characters{{ pack.scenes.length > 0 ? `, ${pack.scenes.length} ${pack.scenes.length === 1 ? 'scene' : 'scenes'}` : '' }}</span>
-            </span>
-          </button>
-        </div>
       </section>
 
       <div class="filters">
@@ -372,9 +380,9 @@ function onDrop(event: DragEvent): void {
           @click="fileInput?.click()"
         >
           <span class="import-icon"><Upload :size="20" :stroke-width="1.8" /></span>
-          <span class="import-title">{{ dragDepth > 0 ? 'Drop to import' : 'Drop cards or a story pack here' }}</span>
+          <span class="import-title">{{ dragDepth > 0 ? 'Drop to import' : 'Drop cards or a story here' }}</span>
           <span class="import-click">or click to choose files</span>
-          <span class="import-text">PNG or JSON · SillyTavern, TavernAI and chub.ai cards, V2 &amp; V3, and story packs</span>
+          <span class="import-text">PNG or JSON · SillyTavern, TavernAI and chub.ai cards, V2 &amp; V3, and stories</span>
         </button>
 
         <div v-for="character in visibleCharacters" :key="character.id" class="card" :style="tintOf(character.id)">
@@ -424,15 +432,6 @@ function onDrop(event: DragEvent): void {
             @click="charactersStore.toggleFavorite(character.id)"
           >
             <Heart :size="15" :stroke-width="2" :fill="character.favorite ? 'currentColor' : 'none'" />
-          </button>
-          <button
-            type="button"
-            class="card-action card-story"
-            :aria-label="`New character from ${character.name}'s story`"
-            :title="`New character from ${character.name}'s story: a parent, a rival, a friend…`"
-            @click="characterEditor.openInStory(character)"
-          >
-            <UserRoundPlus :size="14" :stroke-width="2" />
           </button>
           <button
             type="button"
@@ -619,6 +618,29 @@ h2 {
   color: var(--text-faint);
 }
 
+.invite {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 16px 20px;
+  background: var(--bg-card);
+  border: 1px dashed var(--border-hover);
+  border-radius: var(--radius-xl);
+  text-align: left;
+}
+.invite:hover {
+  border-color: var(--accent-strong);
+}
+.invite svg {
+  flex-shrink: 0;
+  color: var(--accent-soft);
+}
+.invite-text {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
 .packs {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(300px, 1fr));
@@ -798,9 +820,6 @@ h2 {
 .card-edit {
   right: 44px;
 }
-.card-story {
-  right: 80px;
-}
 /* The heart sits on the other corner. It shows when the card is pointed at, and stays once pressed. */
 /* "Version": a character saved from another one, on the corner of its picture. */
 .card-version {
@@ -871,8 +890,7 @@ h2 {
 .card-action:focus-visible {
   opacity: 1;
 }
-.card-edit:hover,
-.card-story:hover {
+.card-edit:hover {
   background: var(--bg-selected);
   color: #fff;
 }

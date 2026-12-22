@@ -36,6 +36,7 @@ export const IPC = {
   worldsList: 'worlds:list',
   worldsSave: 'worlds:save',
   worldsRemove: 'worlds:remove',
+  worldsWriteNote: 'worlds:write-note',
   packsList: 'packs:list',
   packsOpen: 'packs:open',
   packsAdd: 'packs:add',

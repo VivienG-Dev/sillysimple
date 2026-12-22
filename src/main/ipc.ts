@@ -1,6 +1,7 @@
 import { copyFile, rename, rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { app, BrowserWindow, dialog, ipcMain, shell } from 'electron'
+import { noteRequest } from '@core/cards/writeNote'
 import { PACK_EXTENSION, sceneRequest } from '@core/packs/pack'
 import { improveRequest, IMPROVE_REPLY_TOKENS, IMPROVE_TEMPERATURE, isTipId } from '@core/cards/reviewCard'
 import { changeRequest, CHANGE_REPLY_TOKENS, CHANGE_TEMPERATURE } from '@core/cards/changeCard'
@@ -113,6 +114,7 @@ import {
   type WriteCharacterRequest,
   type PackDraft,
   type StoryPack,
+  type WriteNoteRequest,
   type WriteSceneRequest,
 } from '@shared/types'
 import {
@@ -561,17 +563,21 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
   ipcMain.handle(IPC.packsList, async () => Promise.all((await listPacks()).map(withStarted)))
   ipcMain.handle(IPC.packsOpen, async (_event, path: string) => withStarted(await openPack(String(path))))
   ipcMain.handle(IPC.packsAdd, async (_event, id: string, keys: string[]) => withStarted(await addPack(String(id), keys.map(String))))
-  ipcMain.handle(IPC.packsSave, async (_event, draft: PackDraft, cover?: Uint8Array | null) => withStarted(await savePack(draft, cover)))
+  ipcMain.handle(IPC.packsSave, async (_event, draft: PackDraft, cover?: Uint8Array | null) => {
+    const pack = await savePack(draft, cover)
+    for (const { chatId } of draft.scenes) if (chatId && db.getChat(chatId)) db.joinPack(chatId, pack.id)
+    return withStarted(pack)
+  })
 
   ipcMain.handle(IPC.packsShare, async (event, id: string): Promise<boolean> => {
     const pack = await getPack(String(id))
-    if (!pack) throw new Error('This pack is not in your library any more.')
-    const name = pack.name.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Story pack'
+    if (!pack) throw new Error('This story is not in your library any more.')
+    const name = pack.name.replace(/[\\/:*?"<>|]+/g, '').trim() || 'Story'
     const window = BrowserWindow.fromWebContents(event.sender)
     const options = {
       title: `Share ${pack.name}`,
       defaultPath: join(app.getPath('downloads'), `${name}.${PACK_EXTENSION}`),
-      filters: [{ name: 'Story pack', extensions: [PACK_EXTENSION] }],
+      filters: [{ name: 'Story', extensions: [PACK_EXTENSION] }],
     }
     const chosen = await (window ? dialog.showSaveDialog(window, options) : dialog.showSaveDialog(options))
     if (chosen.canceled || !chosen.filePath) return false
@@ -589,7 +595,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
   ipcMain.handle(IPC.packsPlay, async (_event, id: string, sceneId: string, fresh?: boolean): Promise<{ characterId: string; chatId: string }> => {
     const pack = await getPack(String(id))
     const scene = pack?.scenes.find((item) => item.id === sceneId)
-    if (!pack || !scene) throw new Error('This scene is not in the pack any more.')
+    if (!pack || !scene) throw new Error('This scene is not in the story any more.')
 
     const last = fresh === true ? null : db.getChat((await sceneChat(pack.id, scene.id)) ?? '')
     if (last) return { characterId: last.characterId, chatId: last.id }
@@ -1488,6 +1494,16 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
       what: request.tip,
     })
   })
+
+  // One note of a lorebook, of a world or of a story.
+  ipcMain.handle(IPC.worldsWriteNote, (event, request: WriteNoteRequest): Promise<WriteCharacterOutcome> =>
+    writeCard(event, request.requestId, {
+      messages: noteRequest(request),
+      maxTokens: IMPROVE_REPLY_TOKENS,
+      temperature: IMPROVE_TEMPERATURE,
+      what: 'note',
+    }),
+  )
 
   // A scene of a story pack: the first message, told by the first character in it.
   ipcMain.handle(IPC.packsWriteScene, async (event, request: WriteSceneRequest): Promise<WriteCharacterOutcome> => {
