@@ -554,7 +554,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     const scenes = await Promise.all(
       pack.scenes.map(async (scene) => {
         const chat = db.getChat((await sceneChat(pack.id, scene.id)) ?? '')
-        return { ...scene, started: (chat?.messageCount ?? 0) > 1 }
+        return chat && chat.messageCount > 1 ? { ...scene, started: true, playedAt: chat.updatedAt } : scene
       }),
     )
     return { ...pack, scenes }

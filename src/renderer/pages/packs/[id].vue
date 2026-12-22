@@ -21,6 +21,8 @@ const { confirm } = useConfirm()
 const toast = useToast()
 
 const pack = computed(() => packsStore.find(route.params.id))
+// Coming back from a chat: which scenes have begun, and which was played last, changed there.
+onMounted(() => void packsStore.load())
 // Removed, or a pack that was only being looked at when the app was reloaded.
 watchEffect(() => {
   if (!pack.value) void router.replace('/library')
@@ -89,8 +91,16 @@ const memberOf = (key: string): PackMember | undefined => pack.value?.members.fi
 function missing(scene: PackScene): string[] {
   return scene.members.map(memberOf).flatMap((member) => (member && (pack.value!.added ? member.characterId === null : leftOut.value.includes(member.key)) ? [member.name] : []))
 }
-/** What the big button plays: the scene gone back to last, or the first one. */
-const main = computed(() => pack.value?.scenes.find((scene) => scene.started) ?? pack.value?.scenes[0])
+/**
+ * What the big button plays: the scene played last, or the only one. With several and none
+ * begun there is no button: which one it would start could not be guessed, and each has its own.
+ */
+const main = computed(() => {
+  const scenes = pack.value?.scenes ?? []
+  const [last] = scenes.filter((scene) => scene.started && missing(scene).length === 0).sort((a, b) => (b.playedAt ?? 0) - (a.playedAt ?? 0))
+  return last ?? (scenes.length === 1 ? scenes[0] : undefined)
+})
+const several = computed(() => (pack.value?.scenes.length ?? 0) > 1)
 const together = (names: string[]): string => (names.length < 2 ? names.join('') : `${names.slice(0, -1).join(', ')} and ${names.at(-1)}`)
 
 /** The start of a message, as plain words, with the names in place. */
@@ -166,10 +176,10 @@ const tintOf = useCardTints(() =>
             </template>
             <template v-else>
               <button v-if="main && missing(main).length === 0" type="button" class="btn btn-primary add" :disabled="busy" @click="play(main)">
-                <component :is="main.started ? MessageCircle : Play" :size="16" :stroke-width="2" :fill="main.started ? 'none' : 'currentColor'" />{{ main.started ? 'Continue' : 'Play' }}
+                <component :is="main.started ? MessageCircle : Play" :size="16" :stroke-width="2" :fill="main.started ? 'none' : 'currentColor'" />{{ main.started ? 'Continue' : 'Play' }}<span v-if="several && main.title" class="which">{{ main.title }}</span>
               </button>
-              <button v-if="main?.started && missing(main).length === 0" type="button" class="btn" :disabled="busy" @click="play(main, true)">Start again</button>
-              <button v-if="!main && pack.own" type="button" class="btn btn-primary add" @click="editPack">Write how it begins</button>
+              <button v-if="!several && main?.started && missing(main).length === 0" type="button" class="btn" :disabled="busy" @click="play(main, true)">Start again</button>
+              <button v-if="pack.scenes.length === 0 && pack.own" type="button" class="btn btn-primary add" @click="editPack">Write how it begins</button>
               <span class="gap" />
               <button v-if="pack.own" type="button" class="btn" @click="editPack">
                 <Pencil :size="14" :stroke-width="2" />Edit
@@ -190,8 +200,8 @@ const tintOf = useCardTints(() =>
 
       <section v-if="pack.scenes.length > 0" aria-labelledby="begins">
         <div class="heading">
-          <h2 id="begins" class="title-serif">How it begins</h2>
-          <span v-if="pack.scenes.length > 1" class="hint">Choose one. Each has a chat of its own.</span>
+          <h2 id="begins" class="title-serif">{{ several ? `${pack.scenes.length} ways to begin` : 'How it begins' }}</h2>
+          <span v-if="pack.scenes.length > 1" class="hint">Pick one. Each has its own chat, and nothing said in one is known in the others.</span>
         </div>
         <div class="scenes" :class="{ several: pack.scenes.length > 1 }">
           <article v-for="scene in pack.scenes" :key="scene.id" class="scene" :class="{ out: missing(scene).length > 0 }">
@@ -203,7 +213,7 @@ const tintOf = useCardTints(() =>
               </p>
               <template v-if="pack.scenes.length > 1 && pack.added && missing(scene).length === 0">
                 <button v-if="scene.started" type="button" class="again" :disabled="busy" @click="play(scene, true)">Start again</button>
-                <button type="button" class="btn btn-small" :disabled="busy" :aria-label="`${scene.started ? 'Continue' : 'Play'} ${scene.title}`" @click="play(scene)">
+                <button type="button" class="btn btn-small btn-primary" :disabled="busy" :aria-label="`${scene.started ? 'Continue' : 'Play'} ${scene.title}`" @click="play(scene)">
                   <component :is="scene.started ? MessageCircle : Play" :size="13" :stroke-width="2" :fill="scene.started ? 'none' : 'currentColor'" />{{ scene.started ? 'Continue' : 'Play' }}
                 </button>
               </template>
@@ -370,6 +380,15 @@ h1 {
 }
 .add svg {
   flex-shrink: 0;
+}
+.add {
+  max-width: 100%;
+}
+.which {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-weight: 400;
 }
 .gap {
   flex: 1;
@@ -563,6 +582,9 @@ h3 {
 }
 .scene-foot .hint {
   flex: 1;
+}
+.person-foot .hint {
+  white-space: nowrap;
 }
 .again {
   padding: 0;

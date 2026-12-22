@@ -145,6 +145,8 @@ export interface PackScene {
   members: string[]
   /** The user has written in the chat this scene opened: it can be gone back to. */
   started: boolean
+  /** When something was last said in that chat. */
+  playedAt?: number
 }
 
 /** A pack as it is made in the app. Characters are named by their id. */

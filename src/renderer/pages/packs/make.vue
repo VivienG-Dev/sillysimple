@@ -351,7 +351,7 @@ onBeforeUnmount(() => {
         <section v-if="cast.length > 0" aria-labelledby="q-start">
           <div class="heading">
             <h2 id="q-start" class="title-serif">How does it begin?</h2>
-            <span class="hint">The first message of the chat, with several of them there. Add more scenes to have a choice.</span>
+            <span class="hint">The first message of the chat, with several of them there. Add more scenes to have several ways to begin.</span>
           </div>
 
           <div v-for="scene in scenes" :key="scene.key" class="box scene">
