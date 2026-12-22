@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, Cloud, Cpu, ExternalLink, Lock, Search, Server } from '@lucide/vue'
+import { Check, Cloud, Cpu, ExternalLink, Lock, Server } from '@lucide/vue'
 import { sameOllamaModel } from '@core/providers/ollama'
 import { OLLAMA_BASE_URL } from '@shared/defaults'
 import { CLOUD_PROVIDERS, cloudProvider, isLocalAddress, keySlot } from '@shared/providers'
@@ -335,10 +335,7 @@ onBeforeUnmount(() => window.api.engine.rest())
       <div v-else-if="models.length" class="models">
         <div class="models-head">
           <span class="eyebrow">Model</span>
-          <label v-if="models.length > 8" class="model-search">
-            <Search :size="13" :stroke-width="2" />
-            <input v-model="modelSearch" type="text" placeholder="Search models" aria-label="Search models" />
-          </label>
+          <SearchField v-if="models.length > 8" v-model="modelSearch" class="model-search" placeholder="Search models" label="Search models" />
         </div>
         <label v-for="item in visibleModels" :key="item.id" class="model" :class="{ selected: item.id === model }">
           <input v-model="model" type="radio" class="sr-only" name="model" :value="item.id" />
@@ -578,29 +575,8 @@ onBeforeUnmount(() => window.api.engine.rest())
   background: var(--bg-sunken);
 }
 .model-search {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  width: 220px;
-  height: 28px;
-  padding: 0 8px;
-  background: var(--bg-field);
-  border: 1px solid var(--border-field);
-  border-radius: var(--radius);
-  color: var(--text-faint);
-}
-.model-search:focus-within {
-  border-color: var(--accent-strong);
-}
-.model-search input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: none;
-  outline: none;
-  font-size: 12px;
-  color: var(--text);
-  user-select: text;
+  width: 200px;
+  height: 30px;
 }
 .no-match {
   padding: 9px 12px;

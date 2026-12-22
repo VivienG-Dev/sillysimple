@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ChevronsUpDown, Heart, Search, Settings } from '@lucide/vue'
+import { ChevronsUpDown, Heart, Settings } from '@lucide/vue'
 
 // Left column of the chat screen: search, the character list, connection status, persona.
 
@@ -17,10 +17,7 @@ const visibleCharacters = computed(() => {
 
 <template>
   <aside class="sidebar">
-    <label class="search">
-      <Search :size="14" :stroke-width="2" />
-      <input v-model="search" type="text" placeholder="Search characters" aria-label="Search characters" />
-    </label>
+    <SearchField v-model="search" class="search" placeholder="Search characters" label="Search characters" />
 
     <div class="list-header">
       <span class="eyebrow">Characters</span>
@@ -97,28 +94,9 @@ const visibleCharacters = computed(() => {
 }
 
 .search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   height: 36px;
   margin: 12px 12px;
-  padding: 0 14px;
   background: var(--bg-sunken);
-  border: 1px solid var(--border-field);
-  border-radius: var(--radius-pill);
-  color: var(--text-faint);
-}
-.search:focus-within {
-  border-color: var(--accent-strong);
-}
-.search input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--text);
-  user-select: text;
 }
 
 .list-header {

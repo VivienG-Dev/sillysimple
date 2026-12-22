@@ -1,3 +1,4 @@
+import { writtenTitle } from './writtenTitle'
 import type { LlmMessage } from '@core/prompt/buildMessages'
 import type { NoteAuthor } from '@shared/types'
 
@@ -39,11 +40,9 @@ export function noteRequest(note: NoteSubject): LlmMessage[] {
           : `The note is about the life of ${names[0] || 'the character'}: their past, a place or a person close to them.`,
         'Write 2 to 4 plain sentences in the third person, concrete enough to be used in a scene: names, details, what is at stake. Call people by their names.',
         'Agree with everything you are given, and do not say again what the notes already say.',
-        'Then 2 to 5 keywords: words people would really say when they talk about it.',
-        'Answer with exactly this, and nothing else:',
-        'TITLE: a few plain words',
-        'KEYWORDS: separated by commas',
-        'NOTE: the note',
+        'Answer in three parts, with nothing before or after. The first line starts with TITLE: followed by the name of the place, the person or the event it is about.',
+        'The second line starts with KEYWORDS: followed by 2 to 5 words, with commas between them, that people would really say when they talk about it.',
+        'The third line starts with NOTE: followed by the sentences.',
       ].join('\n'),
     },
     {
@@ -62,7 +61,6 @@ export function noteRequest(note: NoteSubject): LlmMessage[] {
 
 /** What the model wrote so far, read while it comes. */
 export function readNote(written: string): { title: string; keys: string[]; content: string } {
-  const clean = (text: string): string => text.replace(/^["“*_\s]+|["”*_.\s]+$/g, '')
   const title = /^\W*TITLE\W*:(.*)$/im.exec(written)?.[1] ?? ''
   const keys = /^\W*KEYWORDS?\W*:(.*)$/im.exec(written)?.[1] ?? ''
   const start = /^\W*NOTE\W*:[*_ ]*/im.exec(written)
@@ -71,8 +69,8 @@ export function readNote(written: string): { title: string; keys: string[]; cont
     : // A small model may forget the label: what is neither the title nor the keywords is the note.
       written.replace(/^\W*(TITLE|KEYWORDS?)\W*:.*$/gim, '')
   return {
-    title: clean(title).slice(0, 80),
-    keys: [...new Set(keys.split(',').map(clean).filter(Boolean))].slice(0, 8),
+    title: writtenTitle(title),
+    keys: [...new Set(keys.split(',').map(writtenTitle).filter(Boolean))].slice(0, 8),
     content: content.trim(),
   }
 }

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { BookOpen, CopyPlus, Heart, MessageCircle, Pencil, Play, Plus, Search, Trash2, Upload } from '@lucide/vue'
+import { BookOpen, CopyPlus, Heart, MessageCircle, Pencil, Play, Plus, Trash2, Upload } from '@lucide/vue'
 import { applyMacros } from '@core/prompt/macros'
 import { PACK_EXTENSION } from '@core/packs/pack'
 import type { Character, ImportResult, Scenario, StoryPack } from '@shared/types'
@@ -352,10 +352,7 @@ function onDrop(event: DragEvent): void {
       </section>
 
       <div class="filters">
-        <label class="search">
-          <Search :size="14" :stroke-width="2" />
-          <input v-model="search" type="text" placeholder="Search by name or tag" aria-label="Search library" />
-        </label>
+        <SearchField v-model="search" class="search" placeholder="Search by name or tag" label="Search library" />
         <!-- Shown once a character has a heart: before that there is nothing to filter -->
         <button
           v-if="charactersStore.favorites.length > 0"
@@ -700,28 +697,8 @@ h2 {
 }
 
 .search {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   width: 280px;
   height: 38px;
-  padding: 0 16px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-field);
-  border-radius: var(--radius-pill);
-  color: var(--text-faint);
-}
-.search:focus-within {
-  border-color: var(--accent-strong);
-}
-.search input {
-  flex: 1;
-  min-width: 0;
-  background: transparent;
-  border: none;
-  outline: none;
-  color: var(--text);
-  user-select: text;
 }
 
 .grid {

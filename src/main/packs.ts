@@ -1,6 +1,7 @@
 import { copyFile, mkdir, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { extname, join } from 'node:path'
 import { parseCardFile, parseWorld, worldFile } from '@core/cards/parseCard'
+import { writtenTitle } from '@core/cards/writtenTitle'
 import { MAX_PACK_CHARACTERS, MAX_PACK_SCENES, MAX_SCENE_CHARACTERS, PACK_EXTENSION, readManifest, writeManifest, type PackManifest } from '@core/packs/pack'
 import { PORTRAIT_SCHEME } from '@shared/ipc'
 import type { Character, LorebookEntry, PackDraft, PackMember, StoryPack, World } from '@shared/types'
@@ -401,7 +402,7 @@ async function describe(saved: SavedPack, characters: Character[]): Promise<Stor
     own: true,
     added: true,
     members: people.map((character) => ({ ...memberOf(character.id, character), portraitUrl: character.portraitUrl, characterId: character.id })),
-    scenes: saved.scenes.map((scene) => ({ ...scene, started: false })),
+    scenes: saved.scenes.map((scene) => ({ ...scene, title: writtenTitle(scene.title), started: false })),
     notes,
     worlds: [
       ...(notes.length > 0 ? [{ ...worldSummary({ id: '', name: 'In this story', entries: notes }), inPack: true, members: people.map((character) => character.id) }] : []),

@@ -47,6 +47,13 @@ describe('a scene written by the model', () => {
     expect(sceneRequest({ title: 'On the reef', characters: people, notes: [], others: [] })[1]!.content).toContain('called "On the reef"')
   })
 
+  it('is not called after the instruction', () => {
+    const [system] = sceneRequest({ title: '', characters: people, notes: [], others: ['A few plain words'] })
+    expect(system!.content).not.toContain('plain words')
+    expect(readScene('TITLE: a few plain words\nMESSAGE: Rain.')).toEqual({ title: '', text: 'Rain.' })
+    expect(readScene('TITLE: <The dinner>\nMESSAGE: Rain.').title).toBe('The dinner')
+  })
+
   it('is read while it comes, and without its labels', () => {
     expect(readScene('TITLE: The din')).toEqual({ title: 'The din', text: '' })
     expect(readScene('**TITLE:** "The dinner".\n**MESSAGE:**\n*Ashby pours.* "Sit."')).toEqual({ title: 'The dinner', text: '*Ashby pours.* "Sit."' })

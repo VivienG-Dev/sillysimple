@@ -44,6 +44,7 @@ declare module 'vue' {
     RouterLink: typeof import('vue-router')['RouterLink']
     RouterView: typeof import('vue-router')['RouterView']
     SceneBar: typeof import('./../components/SceneBar.vue')['default']
+    SearchField: typeof import('./../components/SearchField.vue')['default']
     SegmentedControl: typeof import('./../components/SegmentedControl.vue')['default']
     UpdateButton: typeof import('./../components/UpdateButton.vue')['default']
     VoicePicker: typeof import('./../components/VoicePicker.vue')['default']

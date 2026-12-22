@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Heart, Search, UserPlus } from '@lucide/vue'
+import { Heart, UserPlus } from '@lucide/vue'
 import { applyMacros } from '@core/prompt/macros'
 import type { Character } from '@shared/types'
 
@@ -28,7 +28,7 @@ const query = ref('')
 const active = ref(0)
 const button = ref<HTMLButtonElement | null>(null)
 const panel = ref<HTMLElement | null>(null)
-const searchField = ref<HTMLInputElement | null>(null)
+const searchField = ref<{ focus(): void } | null>(null)
 const list = ref<HTMLElement | null>(null)
 const place = ref({ top: 0, right: 0, maxHeight: 400 })
 
@@ -158,10 +158,7 @@ onBeforeUnmount(() => {
           <span class="menu-places">{{ placesLeft === 1 ? 'one more place' : `${placesLeft} more places` }}</span>
         </header>
 
-        <label v-if="characters.length >= SEARCH_FROM" class="search">
-          <Search :size="13" :stroke-width="2" />
-          <input ref="searchField" v-model="query" type="search" placeholder="Search by name, tag…" aria-label="Search characters" />
-        </label>
+        <SearchField v-if="characters.length >= SEARCH_FROM" ref="searchField" v-model="query" class="search" placeholder="Search by name, tag…" label="Search characters" />
 
         <ul ref="list" class="items" role="listbox" aria-label="Characters">
           <li
@@ -233,28 +230,8 @@ onBeforeUnmount(() => {
 }
 
 .search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
+  flex-shrink: 0;
   margin: 0 10px 6px;
-  padding: 0 10px;
-  height: 32px;
-  background: var(--bg-field);
-  border: 1px solid var(--border-field);
-  border-radius: var(--radius);
-  color: var(--text-faint);
-}
-.search:focus-within {
-  border-color: var(--accent-strong);
-}
-.search input {
-  flex: 1;
-  min-width: 0;
-  background: none;
-  border: none;
-  outline: none;
-  color: var(--text);
-  font-size: 12.5px;
 }
 
 .items {

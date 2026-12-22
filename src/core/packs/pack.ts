@@ -1,3 +1,4 @@
+import { writtenTitle } from '@core/cards/writtenTitle'
 import type { LlmMessage } from '@core/prompt/buildMessages'
 
 // A story pack: several characters, the world they share and scenes to start from, in one
@@ -100,7 +101,7 @@ export function sceneRequest(scene: { title: string; characters: SceneCharacter[
     .map((character) => `${character.name}${character.tagline ? ` (${character.tagline})` : ''}\n${`${character.description}\n${character.personality}`.trim().slice(0, PERSON_LENGTH)}`)
     .join('\n\n')
   const notes = scene.notes.join('\n').slice(0, NOTES_LENGTH)
-  const others = scene.others.filter(Boolean)
+  const others = scene.others.map(writtenTitle).filter(Boolean)
 
   return [
     {
@@ -111,10 +112,8 @@ export function sceneRequest(scene: { title: string; characters: SceneCharacter[
         'The player is {{user}}, written exactly like that. {{user}} is there too, but never write what {{user}} says, does, thinks or feels.',
         'Write in the present tense, 120 to 200 words. Actions between *asterisks*, spoken words between "quotes".',
         'Something is already going on, and it ends on a moment that calls for {{user}} to answer.',
-        'Answer with exactly this, and nothing else:',
-        'TITLE: a few plain words',
-        'MESSAGE:',
-        'the opening',
+        'Answer in two parts, with nothing before or after. The first line starts with TITLE: followed by a name you invent for this scene, 2 to 5 words that say where it is or what happens in it.',
+        'The next line starts with MESSAGE: followed by the opening.',
       ].join('\n'),
     },
     {
@@ -139,7 +138,7 @@ export function readScene(written: string): { title: string; text: string } {
     ? written.slice(start.index + start[0].length)
     : // A small model may forget the label: all that is not the title is the message.
       written.replace(/^\W*TITLE\W*:.*$/im, '')
-  return { title: title.replace(/^["“*_\s]+|["”*_.\s]+$/g, '').slice(0, 80), text: text.trim() }
+  return { title: writtenTitle(title), text: text.trim() }
 }
 
 // --- internals ---------------------------------------------------------------------

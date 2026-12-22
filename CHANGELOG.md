@@ -55,6 +55,8 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### Better
 
+- **Searches empty in a click.** Every search field has a cross once something is typed;
+  Escape does the same.
 - **A new look.** Rounder and calmer: the character list and the character's panel float
   beside the chat, buttons are pills, fewer lines. New letters too: Gloock for names and
   titles, Newsreader for the story, Onest for the rest. They ship with the app.

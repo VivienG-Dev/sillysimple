@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Camera, Check, Globe, Plus, Search, Sparkles, Square, Trash2, X } from '@lucide/vue'
+import { Camera, Check, Globe, Plus, Sparkles, Square, Trash2, X } from '@lucide/vue'
 import { MAX_PACK_CHARACTERS, MAX_PACK_SCENES, MAX_SCENE_CHARACTERS, readScene } from '@core/packs/pack'
 import type { Character, LorebookEntry, StoryPack } from '@shared/types'
 
@@ -25,6 +25,8 @@ interface SceneDraft {
   title: string
   text: string
   members: string[]
+  /** The title the model gave it: another scene written in its place gets another one. */
+  givenTitle?: string
   /** The chat it was taken from, with "Save as a story". */
   chatId?: string
 }
@@ -75,10 +77,13 @@ const isDirty = (): boolean => cover.value !== undefined || snapshot() !== untou
 // --- Who is in it ------------------------------------------------------------------
 
 const search = ref('')
-/** So many are offered at first: the others are found by name. */
+/** So many are offered at first, when there are clearly more: the others come with a button, or by name. */
 const OFFERED = 14
+const A_FEW_MORE = 4
+const showAll = ref(false)
 // The order stays what it is when the page opens: a character does not move when picked.
 const everyone = charactersStore.ordered.map((character) => character.id)
+const isLong = everyone.length > OFFERED + A_FEW_MORE
 const byId = (id: string): Character | undefined => charactersStore.characters.find((character) => character.id === id)
 const cast = computed(() => members.value.map(byId).filter((character) => character !== undefined))
 
@@ -86,6 +91,7 @@ const offered = computed(() => {
   const words = search.value.trim().toLowerCase()
   const all = everyone.map(byId).filter((character) => character !== undefined)
   if (words) return all.filter((character) => character.name.toLowerCase().includes(words) || character.tags.some((tag) => tag.toLowerCase().includes(words)))
+  if (showAll.value || !isLong) return all
   return all.filter((character, index) => index < OFFERED || members.value.includes(character.id))
 })
 
@@ -175,13 +181,14 @@ async function writeScene(scene: SceneDraft): Promise<void> {
   if (writing.value || scene.members.length === 0) return
   const id = crypto.randomUUID()
   const before = { title: scene.title, text: scene.text }
+  const ownTitle = scene.title === scene.givenTitle ? '' : scene.title.trim()
   writing.value = { key: scene.key, id }
   written.value = null
   sceneProblem.value = null
   let received = ''
   const showIt = (text: string): void => {
     const read = readScene(text)
-    if (!before.title.trim()) scene.title = read.title // A title the user gave is kept.
+    if (!ownTitle) scene.title = scene.givenTitle = read.title // A title the user gave is kept.
     scene.text = read.text
   }
   const stopListening = window.api.chat.onEvent((event) => {
@@ -192,7 +199,7 @@ async function writeScene(scene: SceneDraft): Promise<void> {
   try {
     const outcome = await window.api.packs.writeScene({
       requestId: id,
-      title: scene.title,
+      title: ownTitle,
       members: toPlain(scene.members),
       notes: notes.value.filter((entry) => entry.enabled && entry.content.trim()).map((entry) => entry.content),
       others: scenes.value.filter((item) => item.key !== scene.key).map((item) => item.title),
@@ -318,10 +325,7 @@ onBeforeUnmount(() => {
         <section aria-labelledby="q-who">
           <div class="heading">
             <h2 id="q-who" class="title-serif">Who is in it?</h2>
-            <label v-if="everyone.length > OFFERED" class="search">
-              <Search :size="13" :stroke-width="2" />
-              <input v-model="search" type="text" placeholder="Search your characters" aria-label="Search your characters" />
-            </label>
+            <SearchField v-if="everyone.length > OFFERED" v-model="search" class="search" placeholder="Search your characters" label="Search your characters" />
           </div>
           <div class="chips">
             <button
@@ -336,6 +340,9 @@ onBeforeUnmount(() => {
               <CharacterAvatar :name="character.name" :src="character.portraitUrl" :size="28" round />
               <span class="chip-name">{{ character.name }}</span>
               <Check v-if="members.includes(character.id)" :size="14" :stroke-width="2.6" />
+            </button>
+            <button v-if="isLong && !search.trim()" type="button" class="chip more" :aria-expanded="showAll" @click="showAll = !showAll">
+              {{ showAll ? 'Show fewer' : `Show all ${everyone.length} characters` }}
             </button>
             <p v-if="offered.length === 0" class="hint">{{ everyone.length === 0 ? 'You have no characters yet.' : 'No character by that name.' }}</p>
           </div>
@@ -510,28 +517,8 @@ h2 {
   font-size: 22px;
 }
 .search {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  width: 230px;
-  height: 30px;
+  width: 240px;
   margin-left: auto;
-  padding: 0 12px;
-  background: var(--bg-panel);
-  border: 1px solid var(--border-field);
-  border-radius: var(--radius-pill);
-  color: var(--text-faint);
-}
-.search:focus-within {
-  border-color: var(--accent-strong);
-}
-.search input {
-  flex: 1;
-  min-width: 0;
-  background: none;
-  border: none;
-  outline: none;
-  color: var(--text);
 }
 
 .chips {
@@ -568,6 +555,12 @@ h2 {
   background: var(--accent-bg);
   border-color: var(--accent-strong);
   color: var(--text);
+}
+.chip.more {
+  padding: 0 16px;
+  border-style: dashed;
+  color: var(--accent-text);
+  font-weight: 600;
 }
 .chip.small {
   height: 32px;
