@@ -86,10 +86,18 @@ const canSave = computed(() => !checking.value && models.value.some((item) => it
 
 // Online services list hundreds of models: a search box appears when the list is long.
 const modelSearch = ref('')
+
+// A service that says which of its models are uncensored gets two lists instead of one.
+type ModelGroup = 'standard' | 'uncensored'
+const GROUPS: { value: ModelGroup; label: string }[] = [{ value: 'standard', label: 'Standard' }, { value: 'uncensored', label: 'Uncensored' }]
+const group = ref<ModelGroup>('standard')
+const grouped = computed(() => models.value.some((item) => item.uncensored) && models.value.some((item) => !item.uncensored))
+const groupModels = computed(() => (grouped.value ? models.value.filter((item) => Boolean(item.uncensored) === (group.value === 'uncensored')) : models.value))
+
 const visibleModels = computed(() => {
   const query = modelSearch.value.trim().toLowerCase()
-  if (!query) return models.value
-  return models.value.filter((item) => `${item.id} ${item.name ?? ''}`.toLowerCase().includes(query))
+  if (!query) return groupModels.value
+  return groupModels.value.filter((item) => `${item.id} ${item.name ?? ''}`.toLowerCase().includes(query))
 })
 
 const ollamaPill = computed(() => {
@@ -142,8 +150,10 @@ async function check(): Promise<void> {
 
   // Keep the chosen model if the server has it, otherwise preselect the first one.
   if (result.ok && !result.models.some((item) => item.id === model.value)) {
-    model.value = result.models[0]?.id ?? null
+    model.value = (result.models.find((item) => !item.uncensored) ?? result.models[0])?.id ?? null
   }
+  // Open the list that holds the chosen model.
+  if (result.ok) group.value = result.models.find((item) => item.id === model.value)?.uncensored ? 'uncensored' : 'standard'
 }
 
 function choose(next: ConnectionKind): void {
@@ -242,7 +252,7 @@ onBeforeUnmount(() => window.api.engine.rest())
         <span class="icon"><Cloud :size="18" :stroke-width="1.8" /></span>
         <span class="option-text">
           <span class="option-title">Online service</span>
-          <span class="option-description">Claude, OpenAI, Mistral or OpenRouter, with your own API key.</span>
+          <span class="option-description">OpenRouter, NanoGPT, Claude, OpenAI or Mistral, with your own API key.</span>
         </span>
       </label>
     </div>
@@ -334,7 +344,8 @@ onBeforeUnmount(() => window.api.engine.rest())
 
       <div v-else-if="models.length" class="models">
         <div class="models-head">
-          <span class="eyebrow">Model</span>
+          <SegmentedControl v-if="grouped" v-model="group" :options="GROUPS" label="Kind of model" />
+          <span v-else class="eyebrow">Model</span>
           <SearchField v-if="models.length > 8" v-model="modelSearch" class="model-search" placeholder="Search models" label="Search models" />
         </div>
         <label v-for="item in visibleModels" :key="item.id" class="model" :class="{ selected: item.id === model }">
@@ -345,7 +356,7 @@ onBeforeUnmount(() => window.api.engine.rest())
           <span v-if="item.sizeBytes" class="model-size">{{ formatBytes(item.sizeBytes) }}</span>
           <span v-else-if="item.contextLength" class="model-size">{{ formatContextLength(item.contextLength) }} context</span>
         </label>
-        <p v-if="visibleModels.length === 0" class="no-match">No model matches “{{ modelSearch }}”.</p>
+        <p v-if="visibleModels.length === 0" class="no-match">No {{ grouped ? `${group} model` : 'model' }} matches “{{ modelSearch }}”.</p>
       </div>
     </div>
 

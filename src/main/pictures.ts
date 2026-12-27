@@ -17,11 +17,12 @@ import {
 } from '@core/picture/scenePicture'
 import { activePersona } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { pictureService, pictureSelection, pictureCost } from '@shared/providers'
+import { drawsFromProse, pictureCost, pictureModel, pictureSelection, pictureService } from '@shared/providers'
 import type { ChatMessage, ChatPicture, DrawOutcome, PictureAccount, PictureDescription, PictureQuote, PictureQuoteOutcome, PictureStatus, WriteCharacterOutcome } from '@shared/types'
 import { getCharacter, portraitFile } from './characters'
 import type { ChatDatabase } from './chatDatabase'
 import type { KeyStore } from './keyStore'
+import { drawNanoGptPicture, listNanoGptModels, planNanoGptImage, readNanoGptBalance } from './nanogptPictures'
 import { drawPicture, readAccount, REFERENCE_SIZE } from './novelai'
 import { drawOpenRouterPicture, listImageModels, planImage, readImageBudget, type OpenRouterPicturePlan } from './openrouterPictures'
 import { getSettings } from './settings'
@@ -79,6 +80,10 @@ export function registerPictures(
         const [models, balanceUsd] = await Promise.all([listImageModels(), readImageBudget(token)])
         return { ok: true, engine: 'openrouter', models, balanceUsd }
       }
+      if (picture.engine === 'nanogpt') {
+        const [models, balanceUsd] = await Promise.all([listNanoGptModels(), readNanoGptBalance(token)])
+        return { ok: true, engine: 'nanogpt', models, balanceUsd }
+      }
       return { ok: true, engine: 'novelai', account: await readAccount(token) }
     } catch (error) {
       return { ok: false, error: words(error) }
@@ -95,6 +100,10 @@ export function registerPictures(
       const common = { selection: pictureSelection(picture), withCard: Boolean(withCard) }
       if (picture.engine === 'openrouter') {
         const [plan, balance] = await Promise.all([planImage(picture.openrouterModel, common.withCard), readImageBudget(token)])
+        return { ok: true, quote: { ...common, currency: 'usd', amount: plan.costUsd, balance, detail: plan.detail } }
+      }
+      if (picture.engine === 'nanogpt') {
+        const [plan, balance] = await Promise.all([planNanoGptImage(picture.nanogptModel, common.withCard), readNanoGptBalance(token)])
         return { ok: true, quote: { ...common, currency: 'usd', amount: plan.costUsd, balance, detail: plan.detail } }
       }
       const account = await readAccount(token)
@@ -116,7 +125,7 @@ export function registerPictures(
     const settings = await getSettings()
     const persona = activePersona(settings)
     const selection = pictureSelection(settings.picture)
-    const prose = settings.picture.engine === 'openrouter'
+    const prose = drawsFromProse(settings.picture.engine)
     const names = new Map<string, string>()
     for (const { characterId } of chat.members) names.set(characterId, (await getCharacter(characterId))?.name ?? '')
     const nameOf = (message: ChatMessage): string =>
@@ -178,6 +187,15 @@ export function registerPictures(
         const result = await drawOpenRouterPicture(token, { plan, prompt: openRouterPicturePrompt(text, Boolean(reference), settings.openrouterStyle), ...(reference && { reference }) })
         bytes = result.image
         costUsd = result.costUsd
+      } else if (settings.engine === 'nanogpt') {
+        if (!request.quote || request.quote.currency !== 'usd') return fail('Review the NanoGPT price before drawing. Close Draw and open it again.')
+        const [plan, balance] = await Promise.all([planNanoGptImage(settings.nanogptModel, Boolean(card)), readNanoGptBalance(token)])
+        if (request.quote.amount !== null && (plan.costUsd === null || plan.costUsd > request.quote.amount + 0.000001)) return fail('The image price changed. Close Draw and open it again to review the new price.')
+        if (balance <= 0 || (plan.costUsd !== null && balance < plan.costUsd)) return fail('There is not enough left on your NanoGPT account for this picture.')
+        const reference = card ? nanoGptReference(card) : undefined
+        const result = await drawNanoGptPicture(token, { plan, prompt: openRouterPicturePrompt(text, Boolean(reference), settings.nanogptStyle), ...(reference && { reference }) })
+        bytes = result.image
+        costUsd = result.costUsd
       } else {
         const reference = card ? framed(card) : undefined
         const account = await readAccount(token)
@@ -190,7 +208,7 @@ export function registerPictures(
       const decoded = nativeImage.createFromBuffer(bytes)
       if (decoded.isEmpty()) return fail(`${service.name} answered with something that is not a picture.`)
 
-      const message = await keep(String(request.messageId), text, decoded.toJPEG(JPEG_QUALITY), { engine: settings.engine, model: settings.engine === 'openrouter' ? settings.openrouterModel : settings.model, ...(costUsd !== undefined && { costUsd }) })
+      const message = await keep(String(request.messageId), text, decoded.toJPEG(JPEG_QUALITY), { engine: settings.engine, model: pictureModel(settings), ...(costUsd !== undefined && { costUsd }) })
       if (!message) return fail('This message was deleted while its picture was being drawn.')
       console.log(`[picture] ${service.name}: done, ${card ? 'with the card' : 'without a card picture'}, ${Date.now() - startedAt} ms${costUsd !== undefined ? `, $${costUsd}` : ''}`)
       return { status: 'done', message, account: left, ...(costUsd !== undefined && { costUsd }) }
@@ -264,6 +282,17 @@ function openRouterReference(file: string, plan: OpenRouterPicturePlan): Buffer 
   const png = picture.resize({ width, height, quality: 'best' }).toPNG()
   if (png.length > 10 * 1024 * 1024) throw new Error('The avatar is too large to send. Use a smaller picture on the card.')
   return png
+}
+
+/** The same for NanoGPT, which takes 4 MB at most once written in base64: a JPEG when the PNG is heavier. */
+function nanoGptReference(file: string): { bytes: Buffer; mime: string } {
+  const picture = nativeImage.createFromPath(file)
+  if (picture.isEmpty()) throw new Error("The character's avatar could not be read. Replace it on their card and try again.")
+  const size = picture.getSize()
+  const scale = Math.min(1, 1024 / Math.max(size.width, size.height))
+  const small = picture.resize({ width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)), quality: 'best' })
+  const png = small.toPNG()
+  return png.length <= 2_900_000 ? { bytes: png, mime: 'image/png' } : { bytes: small.toJPEG(JPEG_QUALITY), mime: 'image/jpeg' }
 }
 
 /** The picture of a card, whole, as large as it can be in the black frame NovelAI reads. Only pixels: not the card in the file. */

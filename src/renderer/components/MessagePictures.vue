@@ -1,5 +1,6 @@
 <script setup lang="ts">
 import { Download, LoaderCircle, RefreshCw, Trash2, X } from '@lucide/vue'
+import { pictureDestination, pictureRates } from '@shared/providers'
 import type { ChatPicture } from '@shared/types'
 
 // Under a message: the pictures drawn of it, and the panel that prepares one (what will be
@@ -8,6 +9,8 @@ import type { ChatPicture } from '@shared/types'
 const props = defineProps<{ messageId: string; name: string; pictures: ChatPicture[] }>()
 
 const picturesStore = usePicturesStore()
+const settingsStore = useSettingsStore()
+const engine = computed(() => settingsStore.settings.picture.engine)
 const { confirm } = useConfirm()
 const toast = useToast()
 
@@ -98,8 +101,8 @@ async function remove(picture: ChatPicture): Promise<void> {
       <p v-if="picturesStore.stale" class="error" role="alert">The image settings changed. Use Describe again before drawing.</p>
       <p v-if="draft.quote?.currency === 'usd'" class="hint">
         {{ draft.quote.detail }}
-        <a href="https://openrouter.ai/collections/image-models" target="_blank" rel="noreferrer">Model rates</a>
-        The description and avatar are sent to OpenRouter and its selected provider when you press Draw.
+        <a :href="pictureRates(engine)" target="_blank" rel="noreferrer">Model rates</a>
+        The description and avatar are sent to {{ pictureDestination(engine) }} when you press Draw.
       </p>
 
       <div v-if="draft.phase !== 'describing'" class="foot">

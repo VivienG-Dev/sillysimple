@@ -374,6 +374,32 @@ describe('online services', () => {
     expect(fetchMock).toHaveBeenCalledTimes(1)
   })
 
+  it('sorts the models of NanoGPT as it does itself, after checking the key', async () => {
+    const fetchMock = stub(
+      json({ usd_balance: '4.20' }),
+      json({
+        data: [
+          { id: 'vendor/plain', name: 'Plain', context_length: 200000, category: 'General' },
+          { id: 'vendor/free', name: 'Free', context_length: 32768, category: 'Uncensored' },
+          { id: 'TEE/paused', available: false, status: 'paused' },
+        ],
+      }),
+    )
+    expect(await listModels(target('nanogpt'))).toEqual([
+      { id: 'vendor/plain', name: 'Plain', contextLength: 200000 },
+      { id: 'vendor/free', name: 'Free', contextLength: 32768, uncensored: true },
+    ])
+    expect(fetchMock.mock.calls[0]![0]).toBe('https://example.test/check-balance')
+    expect(fetchMock.mock.calls[0]![1]).toMatchObject({ method: 'POST', headers: { 'x-api-key': 'secret' } })
+    expect(fetchMock.mock.calls[1]![0]).toBe('https://example.test/v1/models?detailed=true')
+  })
+
+  it('stops at a wrong NanoGPT key', async () => {
+    const fetchMock = stub(json({ error: { message: 'Invalid API key' } }, 401))
+    await expect(listModels(target('nanogpt'))).rejects.toMatchObject({ status: 401 })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+
   it("lists Claude models with the headers of Claude's own API", async () => {
     const fetchMock = stub(json({ data: [{ id: 'claude-sonnet-5-5', display_name: 'Claude Sonnet 5.5', max_input_tokens: 1000000 }], has_more: false }))
 

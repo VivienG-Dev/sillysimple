@@ -1,5 +1,5 @@
 import type { ChatMessage, PictureQuote } from '@shared/types'
-import { pictureSelection, pictureService } from '@shared/providers'
+import { drawsFromProse, pictureSelection, pictureService } from '@shared/providers'
 
 interface PictureDraft {
   chatId: string
@@ -18,7 +18,7 @@ export const usePicturesStore = defineStore('pictures', () => {
   const chatStore = useChatStore()
   const toast = useToast()
   const enabled = computed(() => settingsStore.settings.picture.engine !== 'off')
-  const prose = computed(() => settingsStore.settings.picture.engine === 'openrouter')
+  const prose = computed(() => drawsFromProse(settingsStore.settings.picture.engine))
   const service = computed(() => pictureService(settingsStore.settings.picture.engine).name)
   const draft = ref<PictureDraft | null>(null)
   const pricing = ref(false)

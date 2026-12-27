@@ -26,6 +26,14 @@ export const CLOUD_PROVIDERS: CloudProvider[] = [
     keyPlaceholder: 'sk-or-v1-…',
   },
   {
+    id: 'nanogpt',
+    name: 'NanoGPT',
+    description: 'One key for hundreds of models, paid as you go.',
+    baseUrl: 'https://nano-gpt.com/api/v1',
+    keyUrl: 'https://nano-gpt.com/api',
+    keyPlaceholder: 'sk-nano-…',
+  },
+  {
     id: 'anthropic',
     name: 'Claude',
     description: 'The Claude models, from Anthropic.',
@@ -142,15 +150,45 @@ export const OPENROUTER_IMAGES = {
   keySlot: 'picture:openrouter',
 }
 
+export const NANOGPT_IMAGES = {
+  name: 'NanoGPT',
+  baseUrl: 'https://nano-gpt.com/api',
+  keyUrl: 'https://nano-gpt.com/api',
+  keyPlaceholder: 'sk-nano-…',
+  keySlot: 'picture:nanogpt',
+}
+
 export function pictureService(engine: PictureSettings['engine']) {
-  return engine === 'openrouter' ? OPENROUTER_IMAGES : NOVELAI
+  if (engine === 'openrouter') return OPENROUTER_IMAGES
+  return engine === 'nanogpt' ? NANOGPT_IMAGES : NOVELAI
+}
+
+/** OpenRouter and NanoGPT read sentences and are paid in dollars; NovelAI reads tags and is paid in Anlas. */
+export function drawsFromProse(engine: PictureSettings['engine']): boolean {
+  return engine === 'openrouter' || engine === 'nanogpt'
+}
+
+/** Who receives the description and the avatar, in words. */
+export function pictureDestination(engine: PictureSettings['engine']): string {
+  return `${pictureService(engine).name}${drawsFromProse(engine) ? ' and its selected provider' : ''}`
+}
+
+/** The page with the prices of its image models. */
+export function pictureRates(engine: PictureSettings['engine']): string {
+  return engine === 'nanogpt' ? 'https://nano-gpt.com/models' : 'https://openrouter.ai/collections/image-models'
+}
+
+/** The model that draws, with the service in use. */
+export function pictureModel(settings: PictureSettings): string {
+  if (settings.engine === 'openrouter') return settings.openrouterModel
+  return settings.engine === 'nanogpt' ? settings.nanogptModel : settings.model
 }
 
 /** Only settings that affect the current picture, not choices saved for another service. */
 export function pictureSelection(settings: PictureSettings): string {
-  return JSON.stringify(settings.engine === 'openrouter'
-    ? [settings.engine, settings.openrouterModel, settings.openrouterStyle]
-    : [settings.engine, settings.model])
+  if (settings.engine === 'openrouter') return JSON.stringify([settings.engine, settings.openrouterModel, settings.openrouterStyle])
+  if (settings.engine === 'nanogpt') return JSON.stringify([settings.engine, settings.nanogptModel, settings.nanogptStyle])
+  return JSON.stringify([settings.engine, settings.model])
 }
 
 /**

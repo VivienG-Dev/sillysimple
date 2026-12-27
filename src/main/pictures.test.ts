@@ -12,6 +12,7 @@ import type { KeyStore } from './keyStore'
 import { drawPicture, readAccount } from './novelai'
 import { registerPictures, type Pictures } from './pictures'
 import { getSettings } from './settings'
+import { drawNanoGptPicture, planNanoGptImage, readNanoGptBalance } from './nanogptPictures'
 import { drawOpenRouterPicture, listImageModels, planImage, readImageBudget } from './openrouterPictures'
 
 vi.mock('electron', () => ({
@@ -28,6 +29,7 @@ vi.mock('./characters', () => ({
 vi.mock('./settings', () => ({
   getSettings: vi.fn(),
 }))
+vi.mock('./nanogptPictures', () => ({ drawNanoGptPicture: vi.fn(), listNanoGptModels: vi.fn(), planNanoGptImage: vi.fn(), readNanoGptBalance: vi.fn() }))
 vi.mock('./openrouterPictures', () => ({ drawOpenRouterPicture: vi.fn(), listImageModels: vi.fn(), planImage: vi.fn(), readImageBudget: vi.fn() }))
 vi.mock('./novelai', () => ({
   drawPicture: vi.fn(),
@@ -166,6 +168,28 @@ describe('pictures of a chat with an avatar', () => {
     expect(drawOpenRouterPicture).not.toHaveBeenCalled()
     expect(drawPicture).not.toHaveBeenCalled()
     expect(pictures.busy()).toBe(false)
+  })
+
+  it('draws with NanoGPT, with its own key, model and rendering, once the price was reviewed', async () => {
+    const settings = { ...DEFAULT_SETTINGS, picture: { ...DEFAULT_SETTINGS.picture, engine: 'nanogpt' as const, nanogptModel: 'vendor/portrait', nanogptStyle: 'anime' as const } }
+    vi.mocked(getSettings).mockResolvedValue(settings)
+    vi.mocked(readNanoGptBalance).mockResolvedValue(5)
+    vi.mocked(planNanoGptImage).mockResolvedValue({ model: 'vendor/portrait', parameters: {}, costUsd: 0.03, detail: 'NanoGPT' })
+    const toJPEG = vi.fn(() => Buffer.from('light avatar'))
+    vi.mocked(nativeImage.createFromPath).mockReturnValue({ isEmpty: () => false, getSize: () => ({ width: 1024, height: 2048 }), resize: () => ({ toPNG: () => Buffer.alloc(3_000_000), toJPEG }) } as unknown as Electron.NativeImage)
+    vi.mocked(nativeImage.createFromBuffer).mockReturnValue({ isEmpty: () => false, toJPEG: () => Buffer.from('jpeg output') } as unknown as Electron.NativeImage)
+    vi.mocked(drawNanoGptPicture).mockResolvedValue({ image: Buffer.from('generated image'), costUsd: 0.03 })
+
+    const quoted = await handler(IPC.picturesQuote)(event, true)
+    expect(quoted).toMatchObject({ ok: true, quote: { currency: 'usd', amount: 0.03, balance: 5 } })
+    expect(keys.get).toHaveBeenLastCalledWith('picture:nanogpt')
+    const request = { chatId, messageId: 'reply', text: 'She sits beside a window.' }
+    expect(await handler(IPC.picturesDraw)(event, request)).toMatchObject({ status: 'error', error: expect.stringContaining('price before drawing') })
+    expect(drawNanoGptPicture).not.toHaveBeenCalled()
+
+    expect(await handler(IPC.picturesDraw)(event, { ...request, quote: (quoted as { quote: object }).quote })).toMatchObject({ status: 'done', costUsd: 0.03 })
+    expect(drawNanoGptPicture).toHaveBeenCalledWith('test-token', expect.objectContaining({ reference: { bytes: Buffer.from('light avatar'), mime: 'image/jpeg' }, prompt: expect.stringContaining('anime illustration') }))
+    expect(db.getMessages(chatId)[0]!.pictures!.at(-1)).toMatchObject({ engine: 'nanogpt', model: 'vendor/portrait', costUsd: 0.03 })
   })
 
   it('sends avatar pixels to OpenRouter and persists the image, model and reported cost', async () => {

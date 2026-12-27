@@ -15,6 +15,9 @@ What changes from one version of SillySimple to the next. The installers are on
   with realistic, anime or avatar-matched rendering, live price previews and reported costs saved with each image. Off until you
   turn it on: *Settings › Pictures*. The avatar guides appearance and art style; the chat supplies
   the current outfit, pose and scene. Cards without an avatar use their written description.
+- **NanoGPT.** One more online service, for the replies (*Settings › Connection › Online service*)
+  and for pictures (*Settings › Pictures*), with your own key. Its models come in two lists,
+  *Standard* and *Uncensored*, as NanoGPT sorts them itself.
 
 ## 0.1.8
 

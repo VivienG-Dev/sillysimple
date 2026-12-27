@@ -280,7 +280,7 @@ export interface ChatPicture {
   /** The keywords it was drawn from. */
   text: string
   createdAt: number
-  engine?: 'novelai' | 'openrouter'
+  engine?: Exclude<PictureSettings['engine'], 'off'>
   model?: string
   costUsd?: number
 }
@@ -359,7 +359,7 @@ export interface OpenedChat {
  */
 export type ConnectionKind = 'ollama' | 'custom' | 'cloud'
 
-export type CloudProviderId = 'openrouter' | 'anthropic' | 'openai' | 'mistral'
+export type CloudProviderId = 'openrouter' | 'nanogpt' | 'anthropic' | 'openai' | 'mistral'
 
 export interface ConnectionSettings {
   kind: ConnectionKind
@@ -605,10 +605,13 @@ export type PictureStyle = 'avatar' | 'realistic' | 'anime'
 
 export interface PictureSettings {
   /** What draws the pictures. `off`: nothing does, and nothing is sent anywhere. */
-  engine: 'off' | 'novelai' | 'openrouter'
+  engine: 'off' | 'novelai' | 'openrouter' | 'nanogpt'
   model: PictureModel
   openrouterModel: string
   openrouterStyle: PictureStyle
+  /** Empty until the user picks one from NanoGPT's own list. */
+  nanogptModel: string
+  nanogptStyle: PictureStyle
 }
 
 /** What the NovelAI account has left to draw with. */
@@ -621,11 +624,13 @@ export interface PictureAccount {
 export interface PictureImageModel {
   id: string
   name: string
+  /** The service itself lists it as uncensored. */
+  uncensored?: boolean
 }
 
 export type PictureStatus =
   | { ok: true; engine: 'novelai'; account: PictureAccount }
-  | { ok: true; engine: 'openrouter'; models: PictureImageModel[]; balanceUsd: number | null }
+  | { ok: true; engine: 'openrouter' | 'nanogpt'; models: PictureImageModel[]; balanceUsd: number | null }
   | { ok: false; error: string }
 
 /** Price reviewed before drawing; a null amount means the provider bills a variable price. */
@@ -712,6 +717,8 @@ export interface ModelInfo {
   sizeBytes?: number
   /** How many tokens the model can read at once, when the service says. */
   contextLength?: number
+  /** The service itself lists it as uncensored. */
+  uncensored?: boolean
 }
 
 export type ConnectionStatus = { ok: true; models: ModelInfo[] } | { ok: false; error: string }

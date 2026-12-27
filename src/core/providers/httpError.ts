@@ -5,6 +5,8 @@ export class HttpError extends Error {
     message: string,
     /** The option the server complains about, when it names one. */
     readonly param?: string,
+    /** The server's own name for the error, when it gives one. */
+    readonly code?: string,
   ) {
     super(message)
     this.name = 'HttpError'
@@ -32,7 +34,12 @@ export async function readHttpError(response: Response): Promise<HttpError> {
   const error = parsed['error']
   if (typeof error === 'string' && error) return new HttpError(response.status, error)
   if (isRecord(error) && typeof error['message'] === 'string' && error['message']) {
-    return new HttpError(response.status, error['message'], typeof error['param'] === 'string' ? error['param'] : undefined)
+    return new HttpError(
+      response.status,
+      error['message'],
+      typeof error['param'] === 'string' ? error['param'] : undefined,
+      typeof error['code'] === 'string' ? error['code'] : undefined,
+    )
   }
 
   const details = describeDetails(parsed['detail']) || describeDetails(isRecord(parsed['message']) ? parsed['message']['detail'] : null)

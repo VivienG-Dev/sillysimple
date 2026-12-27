@@ -29,7 +29,7 @@ makes SillyTavern great, character cards, lorebooks, personas, and leaves out th
 - **Runs on your computer.** On first launch it picks a model that fits your graphics card,
   downloads it and runs it. Your chats never leave your computer.
 - **Or your own setup.** Ollama, LM Studio, KoboldCpp, llama.cpp or any OpenAI-compatible
-  server, or an API key for Claude, OpenAI, Mistral or OpenRouter.
+  server, or an API key for Claude, OpenAI, Mistral, OpenRouter or NanoGPT.
 - **Your SillyTavern cards work.** Drop PNG or JSON cards (V2 and V3, from SillyTavern, TavernAI
   or chub.ai) and they are in your library, with their greetings and lorebooks.
 - **Ready-to-play stories.** A few scenarios come with the app: pick one and start talking.
@@ -78,7 +78,7 @@ Requires Node 22.12 or newer. To chat you need one of:
 - nothing: "On this Mac" downloads a model and what runs it (see "The model on this computer" below),
 - [Ollama](https://ollama.com) running: the app uses it instead of its own,
 - any server that speaks the OpenAI chat API (LM Studio, KoboldCpp, llama.cpp),
-- an API key for OpenRouter, Claude, OpenAI or Mistral.
+- an API key for OpenRouter, NanoGPT, Claude, OpenAI or Mistral.
 
 ## How the code is organised
 
@@ -212,7 +212,11 @@ avatar-matched, realistic or anime rendering. Its model list comes from the live
 filtered for text-and-image input and raster image output. Seedream 4.5 is the initial
 choice; models and prices may change. The local generator connection is not implemented yet.
 
-Image keys are encrypted in separate slots (`picture:novelai`, `picture:openrouter`).
+NanoGPT (`src/main/nanogptPictures.ts`) works the same way, with its own catalog, prices and
+balance. The user picks the model: there is no default one.
+
+Image keys are encrypted in separate slots (`picture:novelai`, `picture:openrouter`,
+`picture:nanogpt`).
 OpenRouter checks the key/account budget and model endpoint prices before drawing. Fixed
 per-image prices include the reference; token/megapixel or otherwise unresolved prices
 are shown as variable, never as free. A changed model, style, avatar presence or increased

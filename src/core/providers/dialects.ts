@@ -74,7 +74,7 @@ export function buildChatBody(request: ChatRequest): Record<string, unknown> {
       if (!request.thinking) body['reasoning'] = { enabled: false }
       break
     default:
-      // Local servers and Mistral. Thinking models (Gemma, Qwen, DeepSeek…) reason before
+      // Local servers, Mistral and NanoGPT. Thinking models (Gemma, Qwen, DeepSeek…) reason before
       // they answer, and that reasoning counts against max_tokens: this turns it off.
       if (!request.thinking) body['reasoning_effort'] = 'none'
   }
@@ -120,7 +120,7 @@ export function adaptAfterRefusal(body: Record<string, unknown>, refusal: HttpEr
   // that does not think: nothing more to do. "Thinking cannot be turned off" comes from
   // one that always thinks: it needs the room, or it spends the whole reply length on
   // its thoughts and writes nothing. Claude only ever refuses for the second reason.
-  const mustThink = provider === 'anthropic' || /\bnone\b|disabled|mandatory|cannot be turned off/.test(about)
+  const mustThink = provider === 'anthropic' || refusal.code === 'reasoning_required' || /\bnone\b|disabled|mandatory|cannot be turned off/.test(about)
   if (provider && mustThink) {
     const key = 'max_completion_tokens' in body ? 'max_completion_tokens' : 'max_tokens'
     const allowed = body[key]
@@ -175,6 +175,24 @@ export async function listModels(target: ProviderTarget, signal?: AbortSignal): 
           return !Array.isArray(outputs) || outputs.includes('text')
         })
         .map((model) => modelInfo(model['id'], model['name'], model['context_length']))
+        .filter(isModel)
+    }
+
+    case 'nanogpt': {
+      // Public too. The balance is what tells a good key from a wrong one; it is outside /v1.
+      const check = await fetch(new URL('../check-balance', joinUrl(target.baseUrl, '')).href, {
+        method: 'POST',
+        headers: { 'x-api-key': target.apiKey ?? '' },
+        signal,
+      })
+      if (!check.ok) throw await readHttpError(check)
+
+      return (await get('models?detailed=true'))
+        .filter((model) => model['available'] !== false && model['status'] !== 'paused')
+        .map((model): ModelInfo | null => {
+          const info = modelInfo(model['id'], model['name'], model['context_length'])
+          return info && String(model['category']).toLowerCase() === 'uncensored' ? { ...info, uncensored: true } : info
+        })
         .filter(isModel)
     }
 

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { FolderOpen } from '@lucide/vue'
-import { cloudProvider, isLocalAddress, voiceDestination } from '@shared/providers'
+import { cloudProvider, isLocalAddress, voiceDestination, pictureDestination } from '@shared/providers'
 import type { Attempt, BackupInfo, DataSummary } from '@shared/types'
 
 // What the app keeps on this computer, what leaves it, and the three things a user
@@ -67,7 +67,7 @@ const voiceLeaves = computed(() => {
 const picturesLeave = computed(() => {
   const engine = settingsStore.settings.picture.engine
   if (engine === 'off') return ''
-  const destination = engine === 'openrouter' ? 'OpenRouter and its selected provider' : 'NovelAI'
+  const destination = pictureDestination(engine)
   return `To draw a picture, the description you see and the character's avatar are sent to ${destination}, only when you press Draw. You choose this in Settings > Pictures.`
 })
 

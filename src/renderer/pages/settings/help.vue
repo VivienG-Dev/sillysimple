@@ -136,7 +136,7 @@ const words = [
   {
     word: 'Pictures',
     meaning:
-      '"Draw", under a reply, has a picture made of that moment, with the character as on their card. Choose NovelAI for anime illustrations or OpenRouter for a choice of image models and realistic rendering, with your own account, in Settings › Pictures. Review the description and price before drawing.',
+      '"Draw", under a reply, has a picture made of that moment, with the character as on their card. Choose NovelAI for anime illustrations or OpenRouter or NanoGPT for a choice of image models and realistic rendering, with your own account, in Settings › Pictures. Review the description and price before drawing.',
   },
   {
     word: 'System prompt',

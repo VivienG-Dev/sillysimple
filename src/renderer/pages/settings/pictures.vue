@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Check, ExternalLink, ImageOff, Lock, Palette, Camera } from '@lucide/vue'
-import { pictureService, pictureCost } from '@shared/providers'
+import { Check, ExternalLink, ImageOff, Images, Lock, Palette, Camera } from '@lucide/vue'
+import { drawsFromProse, pictureCost, pictureDestination, pictureModel, pictureRates, pictureService } from '@shared/providers'
 import type { KeysStatus, PictureModel, PictureSettings, PictureStatus, PictureStyle, PictureQuote } from '@shared/types'
 
 const settingsStore = useSettingsStore()
@@ -17,7 +17,12 @@ let checkVersion = 0
 let priceVersion = 0
 const connected = computed(() => status.value?.ok && status.value.engine === picture.value.engine)
 const account = computed(() => status.value?.ok && status.value.engine === 'novelai' ? status.value.account : null)
-const imageModels = computed(() => status.value?.ok && status.value.engine === 'openrouter' ? status.value.models : [])
+/** OpenRouter and NanoGPT: a list of models, a rendering, a price in dollars. */
+const choosesModel = computed(() => drawsFromProse(picture.value.engine))
+const imageModel = computed(() => pictureModel(picture.value))
+const imageModels = computed(() => status.value?.ok && status.value.engine !== 'novelai' ? status.value.models : [])
+const standardModels = computed(() => imageModels.value.filter((item) => !item.uncensored))
+const uncensoredModels = computed(() => imageModels.value.filter((item) => item.uncensored))
 const left = computed(() => account.value ? Math.floor(account.value.anlas / pictureCost(account.value, true)) : 0)
 
 async function check(): Promise<void> {
@@ -35,7 +40,7 @@ async function check(): Promise<void> {
       keys.value = await window.api.keys.set(slot, token)
       typedKey.value = ''
     }
-    if (result.ok && result.engine === 'openrouter') await loadPrice()
+    if (result.ok && result.engine !== 'novelai') await loadPrice()
   } catch {
     if (version === checkVersion) status.value = { ok: false, error: 'Could not check the connection. Try again.' }
   } finally {
@@ -47,6 +52,7 @@ async function loadPrice(): Promise<void> {
   const version = ++priceVersion
   quote.value = null
   quoteError.value = ''
+  if (!imageModel.value) return // NanoGPT, before a model is picked.
   try {
     const result = await window.api.pictures.quote(true)
     if (version !== priceVersion) return
@@ -82,12 +88,22 @@ async function choose(engine: PictureSettings['engine']): Promise<void> {
 const models: { value: PictureModel; label: string }[] = [{ value: 'curated', label: 'Curated' }, { value: 'full', label: 'Full' }]
 const model = computed({ get: () => picture.value.model, set: (value) => void settingsStore.update({ picture: { model: value } }) })
 const styles: { value: PictureStyle; label: string }[] = [{ value: 'avatar', label: 'Like the avatar' }, { value: 'realistic', label: 'Realistic' }, { value: 'anime', label: 'Anime' }]
-const style = computed({ get: () => picture.value.openrouterStyle, set: (value) => void settingsStore.update({ picture: { openrouterStyle: value } }) })
+const style = computed({ 
+  get: () => picture.value.engine === 'nanogpt' ? picture.value.nanogptStyle : picture.value.openrouterStyle,
+  set: (value) => void settingsStore.update({ picture: picture.value.engine === 'nanogpt' ? { nanogptStyle: value } : { openrouterStyle: value } }),
+ })
 async function chooseModel(event: Event): Promise<void> {
-  await settingsStore.update({ picture: { openrouterModel: (event.target as HTMLSelectElement).value } })
+  const id = (event.target as HTMLSelectElement).value
+  await settingsStore.update({ picture: picture.value.engine === 'nanogpt' ? { nanogptModel: id } : { openrouterModel: id } })
   await loadPrice()
 }
-const modelUrl = computed(() => `https://openrouter.ai/${picture.value.openrouterModel.split('/').map(encodeURIComponent).join('/')}`)
+const modelUrl = computed(() => picture.value.engine === 'openrouter'
+  ? `https://openrouter.ai/${imageModel.value.split('/').map(encodeURIComponent).join('/')}`
+  : pictureRates(picture.value.engine))
+const missingModel = computed(() => {
+  if (!imageModel.value) return connected.value ? 'Choose a model' : 'Connect to load models'
+  return `${imageModel.value}${connected.value ? ' — unavailable' : ' — connect to load models'}`
+})
 
 onMounted(async () => {
   keys.value = await window.api.keys.status()
@@ -122,12 +138,18 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
           <span class="option-text"><span class="option-title">OpenRouter</span><span class="option-description">Realistic pictures and illustrations. Choose a model that accepts your avatar; pay per image or usage.</span></span>
           <span v-if="picture.engine === 'openrouter' && connected" class="pill ok"><Check :size="13" />Connected</span>
         </label>
+        <label class="option" :class="{ selected: picture.engine === 'nanogpt' }">
+          <input type="radio" class="sr-only" name="picture" :checked="picture.engine === 'nanogpt'" @change="choose('nanogpt')" />
+          <span class="radio" /><span class="icon"><Images :size="18" /></span>
+          <span class="option-text"><span class="option-title">NanoGPT</span><span class="option-description">Standard and uncensored image models that accept your avatar. Paid as you go.</span></span>
+          <span v-if="picture.engine === 'nanogpt' && connected" class="pill ok"><Check :size="13" />Connected</span>
+        </label>
       </div>
 
       <template v-if="picture.engine !== 'off'">
         <div class="details">
           <p v-if="picture.engine === 'novelai'" class="hint">On NovelAI's stories page, open the settings, then <strong>Account → Get Persistent API Token</strong>. A new token replaces the one before.</p>
-          <p v-else class="hint">Create an OpenRouter API key and add credits to your account. You can paste the same key you use for chat; this copy is saved separately for pictures.</p>
+          <p v-else class="hint">Create {{ picture.engine === 'openrouter' ? 'an' : 'a' }} {{ service.name }} API key and add credits to your account. You can paste the same key you use for chat; this copy is saved separately for pictures.</p>
           <p class="hint"><a :href="service.keyUrl" target="_blank" rel="noreferrer">Open {{ service.name }}<ExternalLink :size="12" /></a></p>
           <ApiKeyField v-model="typedKey" :saved="hasSavedKey" :persistent="keys.persistent" :checking="checking" :placeholder="service.keyPlaceholder" @check="check" @remove="removeKey" />
         </div>
@@ -139,11 +161,11 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
             {{ account.anlas.toLocaleString('en') }} Anlas left: about {{ left.toLocaleString('en') }} pictures with an avatar.
             {{ account.opus ? 'With Opus, about 5 Anlas per picture for the reference.' : 'Without Opus, about 25 Anlas per picture.' }}
           </p>
-          <p v-else-if="status?.ok && status.engine === 'openrouter'" class="notice">
-            {{ status.balanceUsd === null ? 'Connected. The remaining budget is not available for this key.' : `$${status.balanceUsd.toFixed(2)} available within your account and key budget.` }}
+          <p v-else-if="status?.ok && status.engine !== 'novelai'" class="notice">
+            {{ status.balanceUsd === null ? 'Connected. The remaining budget is not available for this key.' : `$${status.balanceUsd.toFixed(2)} available ${status.engine === 'openrouter' ? 'within your account and key budget' : 'on your account'}.` }}
           </p>
         </div>
-        <p class="privacy leaves"><Lock :size="13" />The description and avatar are sent to {{ service.name }}{{ picture.engine === 'openrouter' ? ' and its selected provider' : '' }} when you press Draw. The chat itself is not.</p>
+        <p class="privacy leaves"><Lock :size="13" />The description and avatar are sent to {{ pictureDestination(picture.engine) }} when you press Draw. The chat itself is not.</p>
       </template>
     </section>
 
@@ -154,11 +176,21 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
       </div>
     </section>
 
-    <section v-if="picture.engine === 'openrouter'" class="card">
-      <label class="setting-text" for="image-model"><span class="setting-title">Image model</span><span class="hint">Only models that accept both a scene description and an avatar are listed. Seedream 4.5 is a starting point for realistic scenes; compare the results with your own avatars.</span></label>
-      <select id="image-model" class="field" :value="picture.openrouterModel" :disabled="!imageModels.length || checking" @change="chooseModel">
-        <option v-if="!imageModels.some(item => item.id === picture.openrouterModel)" :value="picture.openrouterModel" disabled>{{ picture.openrouterModel }}{{ connected ? ' — unavailable' : ' — connect to load models' }}</option>
-        <option v-for="item in imageModels" :key="item.id" :value="item.id">{{ item.name }}</option>
+    <section v-if="choosesModel" class="card">
+      <label class="setting-text" for="image-model"><span class="setting-title">Image model</span><span class="hint">Only models that accept both a scene description and an avatar are listed. {{ picture.engine === 'openrouter' ? 'Seedream 4.5 is a starting point for realistic scenes; compare the results with your own avatars.' : 'NanoGPT itself says which ones are uncensored. Some may not be offered in your country.' }}</span></label>
+      <select id="image-model" class="field" :value="imageModel" :disabled="!imageModels.length || checking" @change="chooseModel">
+        <option v-if="!imageModels.some(item => item.id === imageModel)" :value="imageModel" disabled>{{ missingModel }}</option>
+        <template v-if="uncensoredModels.length">
+          <optgroup v-if="standardModels.length" label="Standard">
+            <option v-for="item in standardModels" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </optgroup>
+          <optgroup label="Uncensored">
+            <option v-for="item in uncensoredModels" :key="item.id" :value="item.id">{{ item.name }}</option>
+          </optgroup>
+        </template>
+        <template v-else>
+          <option v-for="item in imageModels" :key="item.id" :value="item.id">{{ item.name }}</option>
+        </template>
       </select>
       <div class="setting style-setting">
         <div class="setting-text"><span class="setting-title">Rendering</span><span class="hint">Like the avatar follows its style. Realistic asks for a photograph; Anime asks for an illustration. The avatar still guides the character's features.</span></div>
@@ -166,7 +198,7 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
       </div>
       <p v-if="quote?.currency === 'usd'" class="notice">{{ quote.amount === null ? 'Variable price per generation.' : `Estimated $${quote.amount.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')} per image with an avatar.` }} {{ quote.detail }}</p>
       <p v-if="quoteError" class="notice error">{{ quoteError }} <button type="button" class="link" @click="loadPrice">Try again</button></p>
-      <p class="hint"><a :href="modelUrl" target="_blank" rel="noreferrer">Model details and rates<ExternalLink :size="12" /></a> Availability, content rules and prices depend on the model and provider. The actual cost is saved with the image when OpenRouter reports it.</p>
+      <p class="hint"><a :href="modelUrl" target="_blank" rel="noreferrer">Model details and rates<ExternalLink :size="12" /></a> Availability, content rules and prices depend on the model and provider. The actual cost is saved with the image when {{ service.name }} reports it.</p>
     </section>
   </div>
 </template>

@@ -73,7 +73,7 @@ import {
 } from '@core/prompt/place'
 import { activePersona } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { CLOUD_PROVIDERS, cloudProvider, ELEVENLABS, keySlot, NOVELAI, OPENROUTER_IMAGES, voiceKeySlot } from '@shared/providers'
+import { CLOUD_PROVIDERS, cloudProvider, ELEVENLABS, keySlot, NANOGPT_IMAGES, NOVELAI, OPENROUTER_IMAGES, voiceKeySlot } from '@shared/providers'
 import {
   MAX_CHAT_MEMBERS,
   type Attempt,
@@ -240,6 +240,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
       slot === 'voice:elevenlabs' ||
       slot === NOVELAI.keySlot ||
       slot === OPENROUTER_IMAGES.keySlot ||
+      slot === NANOGPT_IMAGES.keySlot ||
       /^voice:custom:https?:\/\/[^/]+$/.test(slot)
     if (!known) throw new Error('Unknown key slot.')
   }
