@@ -62,7 +62,7 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         title: 'Open a new character',
-        says: 'In the Library, press New character. The card is empty. You could fill it in by hand, but the quick way is at the top.',
+        says: 'In the Library, press New character. The card is empty. You could fill it in by hand, but the quick way is on the right: Describe your character.',
       },
       {
         title: 'Describe it in a sentence',
@@ -74,7 +74,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Read it, then create',
-        says: 'Read it through and change what you like: it is your character. Then press Create character, and the chat opens on its first message.',
+        says: 'Read it through and change what you like: it is your character. Greetings has its first message, and another way to begin. Then press Create character, and the chat opens.',
       },
     ],
   },
@@ -90,7 +90,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Import your cards',
-        says: 'Press Import cards and pick your files, or drop them anywhere on the page. I read the PNG and JSON cards made for SillyTavern, with their greetings and their lorebook.',
+        says: 'Press Import and pick your files, or drop them anywhere on the page. I read the PNG and JSON cards made for SillyTavern, with their greetings and their lorebook. A story someone made for you comes in the same way.',
       },
       {
         title: 'Start a chat',
@@ -106,7 +106,7 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         title: 'Add a character',
-        says: 'At the top of a chat, Add a character brings someone else into it. A bar shows who is there. A chat can hold up to four.',
+        says: 'At the top of a chat, press Add a character and pick who comes in. A bar shows who is there. A chat can hold up to four.',
       },
       {
         title: 'Write to both',
@@ -114,7 +114,59 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'Make someone speak',
-        says: 'Click a name in the bar to make that character speak now. That is how they talk to each other, without you writing a word.',
+        says: 'Click a name in the bar to make that character speak now. That is how they talk to each other, without you writing a word. Like where it is going? Save as a story keeps these characters together, to play again.',
+      },
+    ],
+  },
+  {
+    slug: 'make-a-story',
+    title: 'Make a story, and share it',
+    summary: 'Put several of your characters in one story: who is in it, how it begins. Play it as often as you like, or send it to a friend as one file.',
+    film: 'story',
+    steps: [
+      {
+        title: 'Choose who is in it',
+        says: 'In the Library, press New story. Click the characters you want in it: at least two. Their cards stay as they are, and you can still play each of them alone.',
+      },
+      {
+        title: 'Write how it begins',
+        says: 'Give the scene a name, then write the first message: where they are, what is going on, and something for you to answer. Or press Write one for me. Add another scene if you want several ways to begin.',
+      },
+      {
+        title: 'Give it a name',
+        says: 'On the right, name your story and say in a sentence what it is about. You can choose a cover too. Then press Save the story: it has a page of its own in the Library.',
+      },
+      {
+        title: 'Send it to a friend',
+        says: 'Press Share and choose where to save it. It is one file, with the characters and the beginning, never your chats nor your persona. Your friend drops it in their Library, and leaves out whom they like.',
+      },
+      {
+        title: 'Play it',
+        says: 'Press Play: everyone is there, and the chat opens on your first message. You can start the story again whenever you want.',
+      },
+    ],
+  },
+  {
+    slug: 'shared-world',
+    title: 'A world your characters share',
+    summary: 'Characters who live in the same place can know the same things about it. Write them once, and everyone in that world knows.',
+    film: 'world',
+    steps: [
+      {
+        title: 'Open the lorebook',
+        says: 'Press Edit on one of your characters, then open Lorebook. The first list is what only they know. Press Shared world for what they have in common with others.',
+      },
+      {
+        title: 'Create a world',
+        says: 'Press Create a world and give it a name. Under Who is in it, add the characters who live there.',
+      },
+      {
+        title: 'Write a note',
+        says: 'Press Add a note: a few keywords, then what everyone knows about it. The model only reads it when one of the keywords comes up in a chat. Then press Save.',
+      },
+      {
+        title: 'They both know it',
+        says: 'Open the other character: the same note is there. Change it from either of them, and it changes for both. If you export one of them, the notes of the world go along.',
       },
     ],
   },
@@ -126,7 +178,7 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         title: 'Something happens',
-        says: 'Above the box, press Something happens. You do not have to write a word: the next reply brings a surprise. Somewhere else moves the scene, Later… lets time pass. A small tag on the reply says what you asked for.',
+        says: 'At the left of the box, press Direct the scene, then Something happens. You do not have to write a word: the next reply brings a surprise. Somewhere else moves the scene, Later… lets time pass. A small tag on the reply says what you asked for.',
       },
       {
         title: 'Another version',
@@ -138,7 +190,7 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'More…',
-        says: 'With the box empty, press More… and the character carries on by itself, without waiting for you. And to tell the model something outside the story, OOC writes “(OOC: )” in the box.',
+        says: 'In Direct the scene, press More… and the character carries on by itself, without waiting for you. And to tell the model something outside the story, OOC writes “(OOC: )” in the box.',
       },
     ],
   },
@@ -182,7 +234,7 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         title: 'Read the advice',
-        says: 'When a character is missing something important, a line says so under its name: “One thing would make this character work better”. Click it. The editor opens with my advice at the top, the most important first.',
+        says: 'When a character is missing something important, a line says so under its name: “One thing would make this character work better”. Click it. The editor opens with my advice on the right, the most important first.',
       },
       {
         title: 'Let the model fix it',
@@ -190,11 +242,11 @@ export const GUIDES: Guide[] = [
       },
       {
         title: 'One trait per line',
-        says: 'In Personality, put one trait per line, and say what the character does that shows it. “Kind: he slips a warm roll into the bag of anyone who looks tired.” The model plays a trait much better when it sees it in action.',
+        says: 'Open Personality, in the list on the left. Put one trait per line, and say what the character does that shows it. “Kind: he slips a warm roll into the bag of anyone who looks tired.” The model plays a trait much better when it sees it in action.',
       },
       {
         title: 'Add notes to the lorebook',
-        says: 'In the Lorebook tab, press Add an entry. Write a few keywords, then the note. The model only reads the note when one of its keywords comes up in the chat. Press Save when you are done.',
+        says: 'In the Lorebook tab, press Add a note. Write a few keywords, then the note. The model only reads the note when one of its keywords comes up in the chat. No idea? Write one for me has the model write it. Press Save when you are done.',
       },
     ],
   },
@@ -230,7 +282,7 @@ export const GUIDES: Guide[] = [
     steps: [
       {
         title: 'Sign it with your name',
-        says: 'Press Edit. In the Description tab, under Tags, type your name or pseudonym in Author, then press Save. Now it says “by” and your name under the character, and the credit goes wherever the card goes.',
+        says: 'Press Edit. At the top, type your name or pseudonym in Author, then press Save. Now it says “by” and your name under the character, and the credit goes wherever the card goes.',
       },
       {
         title: 'Export the card',

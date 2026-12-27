@@ -18,6 +18,7 @@ declare global {
   const avatarColors: typeof import('../utils/avatar').avatarColors
   const cardExtras: typeof import('../utils/format').cardExtras
   const cardTint: typeof import('../composables/useCharacterTints').cardTint
+  const closeOpenAction: typeof import('../utils/format').closeOpenAction
   const computed: typeof import('vue').computed
   const createApp: typeof import('vue').createApp
   const createPinia: typeof import('pinia').createPinia
@@ -180,6 +181,7 @@ declare module 'vue' {
     readonly avatarColors: UnwrapRef<typeof import('../utils/avatar')['avatarColors']>
     readonly cardExtras: UnwrapRef<typeof import('../utils/format')['cardExtras']>
     readonly cardTint: UnwrapRef<typeof import('../composables/useCharacterTints')['cardTint']>
+    readonly closeOpenAction: UnwrapRef<typeof import('../utils/format')['closeOpenAction']>
     readonly computed: UnwrapRef<typeof import('vue')['computed']>
     readonly createApp: UnwrapRef<typeof import('vue')['createApp']>
     readonly createPinia: UnwrapRef<typeof import('pinia')['createPinia']>

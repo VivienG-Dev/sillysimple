@@ -70,8 +70,9 @@ const emit = defineEmits<{
 }>()
 
 const settingsStore = useSettingsStore()
+const written = computed(() => (props.streaming ? closeOpenAction(props.content) : props.content))
 const html = computed(() =>
-  formatMessage(props.content, { media: settingsStore.appearance.webMedia, styled: settingsStore.appearance.styledText }),
+  formatMessage(written.value, { media: settingsStore.appearance.webMedia, styled: settingsStore.appearance.styledText }),
 )
 
 // --- Bubbles ---------------------------------------------------------------------
@@ -81,7 +82,7 @@ const html = computed(() =>
 const bubbles = computed(() => settingsStore.appearance.chatLayout === 'bubbles')
 const parts = computed(() =>
   bubbles.value
-    ? messageParts(props.content, { media: settingsStore.appearance.webMedia, streaming: props.streaming, plainTalker: props.plainTalker || props.role === 'user' })
+    ? messageParts(written.value, { media: settingsStore.appearance.webMedia, streaming: props.streaming, plainTalker: props.plainTalker || props.role === 'user' })
     : [],
 )
 const upright = computed(() => isMostlyTold(parts.value))
@@ -813,6 +814,10 @@ function nextSwipe(): void {
 }
 .bubbles .told :deep(em) {
   color: inherit;
+}
+/* What a character thinks stands out from the telling around it, italic too */
+.bubbles .told :deep(.thought) {
+  color: color-mix(in oklab, var(--text-action) 70%, var(--tone));
 }
 .bubbles .said :deep(em) {
   color: inherit;

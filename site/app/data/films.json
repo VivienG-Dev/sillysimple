@@ -1,13 +1,13 @@
 {
   "first-launch": {
-    "length": 27,
+    "length": 26,
     "steps": [
       {
         "at": 0,
         "label": "Open it"
       },
       {
-        "at": 6.2,
+        "at": 6.4,
         "label": "Say your name"
       },
       {
@@ -15,34 +15,34 @@
         "label": "Get a model"
       },
       {
-        "at": 19.1,
+        "at": 17.9,
         "label": "Pick a story"
       },
       {
-        "at": 22.5,
+        "at": 21.2,
         "label": "Start talking"
       }
     ]
   },
   "chat": {
-    "length": 24.4,
+    "length": 29,
     "steps": [
       {
         "at": 0,
         "label": "Write a line"
       },
       {
-        "at": 6,
+        "at": 8.1,
         "label": "The character answers"
       },
       {
-        "at": 15.1,
+        "at": 17.4,
         "label": "Another version"
       }
     ]
   },
   "import": {
-    "length": 13.9,
+    "length": 13.3,
     "steps": [
       {
         "at": 0,
@@ -53,30 +53,30 @@
         "label": "Import your cards"
       },
       {
-        "at": 5.2,
+        "at": 5,
         "label": "Start a chat"
       }
     ]
   },
   "scene": {
-    "length": 27,
+    "length": 32.3,
     "steps": [
       {
         "at": 0,
         "label": "Add a character"
       },
       {
-        "at": 2.7,
+        "at": 5.2,
         "label": "Write to both"
       },
       {
-        "at": 18.6,
+        "at": 22,
         "label": "Make someone speak"
       }
     ]
   },
   "character": {
-    "length": 24.2,
+    "length": 25.3,
     "steps": [
       {
         "at": 0,
@@ -87,72 +87,72 @@
         "label": "Describe it in a sentence"
       },
       {
-        "at": 7.7,
+        "at": 7.8,
         "label": "Let the model write"
       },
       {
-        "at": 15.7,
+        "at": 15.8,
         "label": "Read it, then create"
       }
     ]
   },
   "share": {
-    "length": 13.4,
+    "length": 18.7,
     "steps": [
       {
         "at": 0,
         "label": "Sign it with your name"
       },
       {
-        "at": 8.7,
+        "at": 8.5,
         "label": "Export the card"
       },
       {
-        "at": 10.7,
+        "at": 11.5,
         "label": "Share it anywhere"
       }
     ]
   },
   "persona": {
-    "length": 26,
+    "length": 29.8,
     "steps": [
       {
         "at": 0,
         "label": "Say who you are"
       },
       {
-        "at": 9.4,
+        "at": 10.8,
         "label": "Make another persona"
       },
       {
-        "at": 19,
+        "at": 22,
         "label": "Switch who you are"
       }
     ]
   },
   "backup": {
-    "length": 22.2,
+    "length": 22.4,
     "steps": [
       {
         "at": 0,
         "label": "Open Data & Privacy"
       },
       {
-        "at": 5.8,
+        "at": 6.4,
         "label": "Save a backup"
       },
       {
-        "at": 8.1,
+        "at": 8.2,
         "label": "See what it holds"
       },
       {
-        "at": 15.6,
+        "at": 15.8,
         "label": "Restore it"
       }
     ]
   },
   "online": {
-    "length": 31.8,
+    "length": 33.8,
     "steps": [
       {
         "at": 0,
@@ -163,7 +163,7 @@
         "label": "Choose Online service"
       },
       {
-        "at": 6,
+        "at": 5.9,
         "label": "Get a key"
       },
       {
@@ -171,17 +171,17 @@
         "label": "Paste it"
       },
       {
-        "at": 11.3,
+        "at": 11.1,
         "label": "Choose a model, then Save"
       },
       {
-        "at": 18.8,
+        "at": 17.9,
         "label": "Chat as before"
       }
     ]
   },
   "voice": {
-    "length": 28.8,
+    "length": 29.4,
     "steps": [
       {
         "at": 0,
@@ -192,59 +192,59 @@
         "label": "Choose ElevenLabs"
       },
       {
-        "at": 13.2,
+        "at": 12.7,
         "label": "Pick the character's voice"
       },
       {
-        "at": 20.4,
+        "at": 20.7,
         "label": "Read aloud"
       }
     ]
   },
   "steer": {
-    "length": 32.4,
+    "length": 41.6,
     "steps": [
       {
         "at": 0,
         "label": "Something happens"
       },
       {
-        "at": 7.3,
+        "at": 9.4,
         "label": "Another version"
       },
       {
-        "at": 14.5,
+        "at": 19.4,
         "label": "Change a reply"
       },
       {
-        "at": 22,
+        "at": 29.3,
         "label": "More…"
       }
     ]
   },
   "memory": {
-    "length": 21.7,
+    "length": 37.3,
     "steps": [
       {
         "at": 0,
         "label": "Watch the gauge"
       },
       {
-        "at": 2.1,
+        "at": 3.7,
         "label": "Remembering earlier messages…"
       },
       {
-        "at": 11.5,
+        "at": 19.3,
         "label": "Read the memory"
       },
       {
-        "at": 15.2,
+        "at": 27,
         "label": "Correct it"
       }
     ]
   },
   "improve": {
-    "length": 36.9,
+    "length": 46.4,
     "steps": [
       {
         "at": 0,
@@ -255,12 +255,58 @@
         "label": "Let the model fix it"
       },
       {
-        "at": 13.3,
+        "at": 15.6,
         "label": "One trait per line"
       },
       {
-        "at": 23.4,
+        "at": 27.1,
         "label": "Add notes to the lorebook"
+      }
+    ]
+  },
+  "story": {
+    "length": 32.5,
+    "steps": [
+      {
+        "at": 0,
+        "label": "Choose who is in it"
+      },
+      {
+        "at": 5.2,
+        "label": "Write how it begins"
+      },
+      {
+        "at": 15.2,
+        "label": "Give it a name"
+      },
+      {
+        "at": 23.3,
+        "label": "Send it to a friend"
+      },
+      {
+        "at": 25.3,
+        "label": "Play it"
+      }
+    ]
+  },
+  "world": {
+    "length": 37.4,
+    "steps": [
+      {
+        "at": 0,
+        "label": "Open the lorebook"
+      },
+      {
+        "at": 6.5,
+        "label": "Create a world"
+      },
+      {
+        "at": 12,
+        "label": "Write a note"
+      },
+      {
+        "at": 24.8,
+        "label": "They both know it"
       }
     ]
   }

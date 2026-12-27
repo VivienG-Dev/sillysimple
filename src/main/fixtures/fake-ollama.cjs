@@ -25,6 +25,7 @@
 // FAKE_SCENE_MORE: what it goes on writing after those two lines, a word every 40 ms, as a small model does;
 // whether the app left before the end is written to scene-more.jsonl.
 // FAKE_REPLY: what it writes in a chat, instead of saying which model it is. Several, between "||": one after the other.
+// One that ends with <cut> stops there as a reply that reached the length limit.
 // FAKE_EMBED_FAIL=1: it cannot embed anything, as an Ollama without the engine for it.
 // FAKE_EMBED_MS: how long a question about a few texts takes (default 0); the anchors, many at once, are not slowed.
 // FAKE_LOAD=1: GET /api/ps lists only the models used since it started, as the real one lists the models
@@ -215,14 +216,19 @@ const server = http.createServer(async (request, response) => {
       return response.end('data: [DONE]\n\n')
     }
     const scripted = (process.env.FAKE_REPLY || '').split('||').filter(Boolean)
-    const words = (scripted.length ? scripted[replies++ % scripted.length] : `Hello from ${model} on port ${port}.`).split(' ')
-    if (!stream) return json(response, 200, { choices: [{ message: { role: 'assistant', content: words.join(' ') }, finish_reason: 'stop' }] })
+    // FAKE_MEMORY: the summary of the oldest messages, whenever it is asked for, FAKE_MEMORY_MS later.
+    const summary = process.env.FAKE_MEMORY && typeof last === 'string' && last.endsWith('Write the memory anew.') ? process.env.FAKE_MEMORY : ''
+    if (summary) await sleep(Number(process.env.FAKE_MEMORY_MS || 0))
+    const said = summary || (scripted.length ? scripted[replies++ % scripted.length] : `Hello from ${model} on port ${port}.`)
+    const ended = said.endsWith('<cut>') ? 'length' : 'stop'
+    const words = said.replace(/<cut>$/, '').split(' ')
+    if (!stream) return json(response, 200, { choices: [{ message: { role: 'assistant', content: words.join(' ') }, finish_reason: ended }] })
     response.writeHead(200, { 'Content-Type': 'text/event-stream' })
     for (const [index, word] of words.entries()) {
       response.write(`data: ${JSON.stringify({ choices: [{ delta: { content: (index ? ' ' : '') + word } }] })}\n\n`)
       await sleep(stepMs)
     }
-    response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: 'stop' }] })}\n\n`)
+    response.write(`data: ${JSON.stringify({ choices: [{ delta: {}, finish_reason: ended }] })}\n\n`)
     return response.end('data: [DONE]\n\n')
   }
 

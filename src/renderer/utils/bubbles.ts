@@ -39,13 +39,19 @@ function isSpeech(quote: string, before: string): boolean {
   return lead === '' || /[.!?…,:;—–"”»]$/.test(lead)
 }
 
+/** A `thought` in a paragraph (see format.ts). */
+const THOUGHT = '<em class="thought">'
+
 interface Piece {
   kind: 'said' | 'told'
   html: string
 }
 
-/** Cuts a paragraph where speech between quotes starts and ends. `open`: more of it is still to come. */
-function cutAtQuotes(html: string, open: boolean): Piece[] {
+/**
+ * Cuts a paragraph where speech between quotes starts and ends. `open`: more of it is still
+ * to come. `last`: nothing comes after it, and a reply may have stopped there at its length limit.
+ */
+function cutAtQuotes(html: string, open: boolean, last = open): Piece[] {
   const pieces: Piece[] = []
   let from = 0
   const add = (kind: Piece['kind'], piece: string): void => {
@@ -59,12 +65,12 @@ function cutAtQuotes(html: string, open: boolean): Piece[] {
   }
 
   // A quote that is not closed: speech that goes on in the next paragraph, as novels write
-  // it, or speech being written. Without this a reply would jump into its bubble at the
+  // it, a reply that stopped at its length limit, or speech being written. Without this a reply would jump into its bubble at the
   // closing quote only.
   const rest = html.slice(from)
   const start = rest.search(/&quot;|“|«/)
   const unclosed = start >= 0 && !insideTag(html, from + start) && !/^(&quot;[\s\S]*&quot;|“[^”]*”|«[^»]*»)/.test(rest.slice(start))
-  if (unclosed && (open || !plain(html.slice(0, from + start)))) {
+  if (unclosed && (open || !plain(html.slice(0, from + start)) || (last && isSpeech('', html.slice(0, from + start))))) {
     add('told', rest.slice(0, start))
     add('said', rest.slice(start))
   } else {
@@ -77,8 +83,8 @@ function cutAtQuotes(html: string, open: boolean): Piece[] {
 function cutAtActions(html: string): Piece[] {
   const pieces: Piece[] = []
   let from = 0
-  for (const match of html.matchAll(/<em>[^<]*<\/em>/g)) {
-    const before = plain(html.slice(0, match.index))
+  for (const match of html.matchAll(/<em(?: class="thought")?>[^<]*<\/em>/g)) {
+    const before = plain(html.slice(from, match.index))
     const after = html.slice(match.index + match[0].length)
     // "*Wait*, no." stresses its first word.
     if ((before !== '' && !/[.!?…~♪—–"”»]$/.test(before)) || /^[,;:.!?…]/.test(after)) continue
@@ -90,6 +96,9 @@ function cutAtActions(html: string): Piece[] {
   return pieces
 }
 
+/** An asterisk whose pair the model forgot: outside a bubble it only gets in the way. Not a line of them, which parts two scenes. */
+const withoutStray = (html: string): string => html.replace(/(^|\s)\*(?=[^\s*])|(?<=[^\s*])\*(?=\s|$)/g, '$1')
+
 const aside = (html: string): string => `<span class="aside">${html}</span>`
 
 /**
@@ -97,7 +106,8 @@ const aside = (html: string): string => `<span class="aside">${html}</span>`
  * small letter gives away: "Heavy," he repeats, "by a box." Decided from its first letter,
  * so that nothing moves in or out of a bubble while the reply is being written.
  */
-function withAsides(pieces: Piece[]): Piece[] {
+function withAsides(all: Piece[]): Piece[] {
+  const pieces = all.map(({ kind, html }) => ({ kind, html: kind === 'told' ? withoutStray(html) : html }))
   const result: Piece[] = []
   for (let index = 0; index < pieces.length; index++) {
     const piece = pieces[index]!
@@ -138,7 +148,7 @@ const toPart = ({ kind, html }: Piece, finish: (html: string) => string): Messag
 /** True when a message sets its speech or its actions apart, so that it can be cut into bubbles. */
 export function tellsApart(text: string): boolean {
   const { paragraphs } = readParagraphs(text, { media: false })
-  return paragraphs.some(({ html, action }) => action || cutAtQuotes(html, false).some((piece) => piece.kind === 'said') || cutAtActions(html).some((piece) => piece.kind === 'told'))
+  return paragraphs.some(({ html, action }) => action || html.includes(THOUGHT) || cutAtQuotes(html, false).some((piece) => piece.kind === 'said') || cutAtActions(html).some((piece) => piece.kind === 'told'))
 }
 
 /**
@@ -152,9 +162,15 @@ export function messageParts(text: string, options: { media?: boolean; streaming
   const { paragraphs, finish } = readParagraphs(text, options)
   if (paragraphs.length === 0) return []
 
-  const quoted = paragraphs.map(({ html }, index) => cutAtQuotes(html, !!options.streaming && index === paragraphs.length - 1))
+  const quoted = paragraphs.map(({ html }, index) => cutAtQuotes(html, !!options.streaming && index === paragraphs.length - 1, index === paragraphs.length - 1))
   if (quoted.some((pieces) => pieces.some((piece) => piece.kind === 'said'))) {
     return quoted.flatMap((pieces) => withAsides(pieces)).map((piece) => toPart(piece, finish))
+  }
+
+  const whole = paragraphs.map(({ html }) => `<p>${finish(html)}</p>`).join('')
+  // Thoughts, and prose around them that says nothing out loud: a story told, not a line said.
+  if (paragraphs.some(({ html }) => html.includes(THOUGHT)) && !paragraphs.some(({ html, action }) => action || html.includes('<em>'))) {
+    return [{ kind: 'told', html: whole }]
   }
 
   const acted = paragraphs.map(({ html, action }): Piece[] => (action ? [{ kind: 'told', html }] : cutAtActions(html)))
@@ -170,7 +186,6 @@ export function messageParts(text: string, options: { media?: boolean; streaming
     return parts
   }
 
-  const whole = paragraphs.map(({ html }) => `<p>${finish(html)}</p>`).join('')
   return [{ kind: options.streaming && !options.plainTalker ? 'told' : 'said', html: whole }]
 }
 

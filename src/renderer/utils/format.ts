@@ -53,6 +53,25 @@ const TOLD_LENGTH = 80
 // what.") stays one; the quotes are kept. (Escaped first, so a straight quote reads &quot; here.)
 export const SPOKEN = /&quot;[\s\S]*?&quot;|“[^”]*”|«[^»]*»/g
 
+/**
+ * A reply being written, with the *action* it is in the middle of closed: it shows in
+ * italics from its first word, instead of behind an asterisk until the closing one comes.
+ */
+export function closeOpenAction(text: string): string {
+  const start = text.lastIndexOf('\n') + 1
+  // The same for a `thought`.
+  if (!text.includes('```') && (text.slice(start).match(/`/g)?.length ?? 0) % 2 === 1) {
+    return /`\S*$/.test(text) ? text.replace(/`(\S*)$/, '$1') : `${text.trimEnd()}\``
+  }
+  const line = text.slice(start).replace(/\*\*/g, '')
+  if ((line.match(/\*/g)?.length ?? 0) % 2 === 0) return text
+  // Nothing after the asterisk yet: it waits for its first word.
+  return /\*\s*$/.test(text) ? text.replace(/\*\s*$/, '') : `${text.trimEnd()}*`
+}
+
+/** What a character thinks, between backquotes: how many cards ask for it (`I hope she stays.`). Several words, or it is a name being quoted. */
+const THOUGHT = /(?<!`)`(?!`)([^`\n]*\s[^`\n]*?)`(?!`)/g
+
 /** A paragraph of a message, as safe HTML, before what is said in it is marked. */
 interface Paragraph {
   html: string
@@ -88,6 +107,7 @@ export function readParagraphs(text: string, options: { media?: boolean } = {}):
     .map((paragraph) => {
       const withBold = paragraph
         .replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>')
+        .replace(THOUGHT, '<em class="thought">$1</em>')
         .replace(SPEAKER_LABEL, '<strong class="speaker">$1:</strong>')
       // A whole paragraph between asterisks is not an action slipped into a line: it is how
       // that model writes its narration. In italics and dimmed it tires the eye over a long

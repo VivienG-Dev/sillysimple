@@ -70,6 +70,39 @@ describe('messageParts, with quotes', () => {
   })
 })
 
+describe('messageParts, with `thoughts`', () => {
+  it('takes prose around thoughts as told, written or being written', () => {
+    const text = 'My heart flutters. `I hope she stays.` I look down.'
+    expect(read(text)).toEqual(['told: My heart flutters. I hope she stays. I look down.'])
+    expect(read(text, { streaming: true, plainTalker: true })).toEqual(read(text))
+    expect(messageParts(text)[0]!.html).toContain('<em class="thought">I hope she stays.</em>')
+    expect(tellsApart(text)).toBe(true)
+  })
+
+  it('leaves them outside the bubbles', () => {
+    expect(read('She nods. `He knows.` "Fine."')).toEqual(['told: She nods. He knows.', 'said: "Fine."'])
+    expect(read('*nods* `He knows.` Fine.')).toEqual(['told: nods', 'told: He knows.', 'said: Fine.'])
+  })
+
+  it('leaves a single quoted word alone', () => {
+    expect(read('Type `help` now.')).toEqual(['said: Type `help` now.'])
+  })
+})
+
+describe('messageParts, with an asterisk left open', () => {
+  it('does not show it outside the bubbles', () => {
+    expect(read('"Or maybe," *she murmurs, leaning in, her voice low. "It is just me."')).toEqual(['said: "Or maybe," she murmurs, leaning in, her voice low. "It is just me."'])
+    expect(read('She laughs.* "Fine."\n\n***')).toEqual(['told: She laughs.', 'said: "Fine."', 'told: ***'])
+  })
+})
+
+describe('messageParts, cut at the length limit', () => {
+  it('keeps the speech it stopped in inside its bubble', () => {
+    expect(read('*She hums.* "Besides, we have to go. That is a')).toEqual(['told: She hums.', 'said: "Besides, we have to go. That is a'])
+    expect(read('He is 6\' tall, or 72" more or less')).toEqual(['said: He is 6\' tall, or 72" more or less'])
+  })
+})
+
 describe('messageParts, with asterisks', () => {
   it('takes what is outside them as said', () => {
     expect(read('*She waves.* Hi there! *The door closes.*')).toEqual(['told: She waves.', 'said: Hi there!', 'told: The door closes.'])

@@ -6,7 +6,7 @@ definePageMeta({ layout: 'doc' })
 
 usePage({
   title: 'Guides',
-  description: 'Short guides to SillySimple, each with a film of the real app: your first chat, bringing your SillyTavern characters, and more.',
+  description: 'Short guides to SillySimple, each with a film of the real app: your first chat, bringing your SillyTavern characters, making a story to share, and more.',
   path: '/guides/',
 })
 </script>

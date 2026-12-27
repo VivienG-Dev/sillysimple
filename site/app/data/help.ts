@@ -219,9 +219,19 @@ export const HELP: HelpGroup[] = [
         ],
       },
       {
+        id: 'something-off',
+        question: 'I do not like a reply',
+        answer: [
+          'The arrow under it writes another version, and “Rewrite” says how: shorter, longer, with more dialogue, or in your own words. If something is wrong with it (it repeats itself, it is out of character, nothing happens…), “Something’s off” writes it again without that, and the chat keeps to it from then on.',
+        ],
+      },
+      {
         id: 'speaks-for-me',
         question: 'The character speaks for me',
-        answer: ['Edit the reply and cut that part, or write another version with the arrows. Models copy what they see: a first message that never speaks for you sets the tone.'],
+        answer: [
+          'Under the last reply, press “Something’s off”, then “It speaks for me”. The reply is written again without that, the first version stays one arrow away, and the rest of the chat keeps to it.',
+          'You can also edit the reply and cut that part. Models copy what they see: a first message that never speaks for you sets the tone.',
+        ],
       },
       {
         id: 'slow',
@@ -241,6 +251,26 @@ export const HELP: HelpGroup[] = [
         id: 'several-characters',
         question: 'Can several characters be in the same chat?',
         answer: ['Up to four. “Add a character”, at the top of a chat, brings another one in. They answer in turn, or you click a name to make that character speak: they can talk to each other.'],
+      },
+      {
+        id: 'make-a-story',
+        question: 'Can I make a story with my own characters, and share it?',
+        answer: [
+          'Yes. “New story”, in the Library, asks who is in it and how it begins. Then play it as often as you like, or press Share: it becomes one file that someone else drops in their Library. Your chats and your persona are never in it.',
+          'The characters stay yours to play alone too.',
+        ],
+      },
+      {
+        id: 'shared-world',
+        question: 'Can several characters know the same things?',
+        answer: [
+          'Yes. Edit one of them and open Lorebook, then Shared world: create a world, choose who is in it, and write its places and events once. Change a note, and it changes for everyone.',
+        ],
+      },
+      {
+        id: 'bubbles',
+        question: 'Can I read the chat without speech bubbles?',
+        answer: ['Yes. In Settings › Appearance, set Chat layout to Page: messages show as plain text, one under the other.'],
       },
       {
         id: 'voice',
@@ -305,6 +335,10 @@ export const WORDS: { word: string; meaning: string }[] = [
     meaning: 'Who you are in the story: your name, and a few words the character should know about you. You can have several and switch between them.',
   },
   {
+    word: 'Story',
+    meaning: 'Several characters together, with a way to begin. Play it as often as you like, or share it as one file. You make one with “New story”, in the Library.',
+  },
+  {
     word: 'Model',
     meaning:
       'The program that writes the replies. It runs on your computer (SillySimple downloads one for you, or uses LM Studio) or at an online service. A larger model writes better, more slowly, and needs more memory.',
@@ -320,7 +354,7 @@ export const WORDS: { word: string; meaning: string }[] = [
   {
     word: 'Directing the scene',
     meaning:
-      'The buttons above the message box move the story along without you writing it. “More…” lets the character carry on by itself. “Something happens”, “Somewhere else” and “Later…” tell the next reply where to go.',
+      '“Direct the scene”, at the left of the message box, moves the story along without you writing it. “More…” lets the character carry on by itself. “Something happens”, “Somewhere else” and “Later…” tell the next reply where to go.',
   },
   {
     word: 'OOC',
@@ -344,6 +378,10 @@ export const WORDS: { word: string; meaning: string }[] = [
   {
     word: 'Lorebook',
     meaning: 'Notes about the character’s world: places, people, rules. Each note is only given to the model when the chat mentions it, so a big world does not fill the context.',
+  },
+  {
+    word: 'Shared world',
+    meaning: 'Notes that several characters have in common: the town they live in, the war they went through. Written once, known by everyone in it.',
   },
   {
     word: 'System prompt',

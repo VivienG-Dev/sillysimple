@@ -79,6 +79,11 @@ const words = [
       'Who you are in the story: your name, and a few words the character should know about you. You can have several and switch between them.',
   },
   {
+    word: 'Story',
+    meaning:
+      'Several characters together, with a way to begin. Play it as often as you like, or share it as one file. You make one with "New story", in the Library.',
+  },
+  {
     word: 'Model',
     meaning:
       'The program that writes the replies. It runs on your computer (SillySimple downloads one for you in Settings › Connection, or uses LM Studio) or at an online service. A larger model writes better, more slowly, and needs more memory.',
@@ -96,12 +101,12 @@ const words = [
   {
     word: 'Directing the scene',
     meaning:
-      'The buttons above the message box move the story along without you writing it. "More…" lets the character carry on by itself. "Something happens", "Somewhere else" and "Later…" tell the next reply where to go, and you can still write a message to send along.',
+      '"Direct the scene", at the left of the message box, moves the story along without you writing it. "More…" lets the character carry on by itself. "Something happens", "Somewhere else" and "Later…" tell the next reply where to go, and you can still write a message to send along.',
   },
   {
     word: 'OOC',
     meaning:
-      'Out of character: a word to the AI itself, outside the story, in brackets. "(OOC: write longer replies)" or "(OOC: describe the room first)". The OOC button above the message box writes the brackets for you. It works for a moment; for good, use Reply length or the system prompt.',
+      'Out of character: a word to the AI itself, outside the story, in brackets. "(OOC: write longer replies)" or "(OOC: describe the room first)". The OOC button in the message box writes the brackets for you. It works for a moment; for good, use Reply length or the system prompt.',
   },
   {
     word: 'Context',
@@ -122,6 +127,11 @@ const words = [
     word: 'Lorebook',
     meaning:
       "Notes about the character's world: places, people, rules. Each note is only given to the model when the chat mentions it, so a big world does not fill the context.",
+  },
+  {
+    word: 'Shared world',
+    meaning:
+      "Notes that several characters have in common: the town they live in, the war they went through. Written once, known by everyone in it. It is in a character's Lorebook tab.",
   },
   {
     word: 'System prompt',

@@ -799,10 +799,10 @@ const extras = computed(() => {
   color: var(--accent-text);
 }
 .in-story {
-  display: flex;
-  flex-wrap: wrap;
+  display: grid;
+  grid-template-columns: auto 1fr;
   align-items: center;
-  column-gap: 7px;
+  column-gap: 9px;
   padding: 7px 10px;
   background: transparent;
   border: 1px dashed var(--border-strong);
@@ -818,7 +818,7 @@ const extras = computed(() => {
   background: color-mix(in oklab, var(--accent) 10%, transparent);
 }
 .in-story svg {
-  flex-shrink: 0;
+  grid-row: span 2; /* Beside the two lines, not above them: the panel is narrow */
   color: var(--accent);
 }
 .in-story-hint {

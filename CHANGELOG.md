@@ -4,14 +4,15 @@ What changes from one version of SillySimple to the next. The installers are on
 [sillysimple.app](https://sillysimple.app); an installed app finds new versions by itself
 (Settings › Data & Privacy › Check for new versions).
 
-## 0.1.8 (not released yet)
+## 0.1.8
 
 ### New
 
 - **Speech bubbles.** What a character says now shows in a bubble with their picture beside it,
   as in a manga, and what they do is told around it, so a long reply reads as a dialogue
   instead of one block. You are on the right. It works with quotes ("Hi.") and with asterisks
-  (*waves* Hi.); a message with neither is one bubble. The picture follows a long reply down
+  (*waves* Hi.); a message with neither is one bubble.
+  Thoughts between backquotes (`I hope she stays.`) are told in a colour of their own. The picture follows a long reply down
   the screen. To go back to messages as plain text: *Settings › Appearance › Chat layout › Page*.
 - **Something's off.** A button under the last reply says what is wrong with it in one click:
   it speaks for you, it repeats itself, it's out of character, nothing happens, too short,
@@ -120,6 +121,12 @@ What changes from one version of SillySimple to the next. The installers are on
 
 ### Fixed
 
+- **No more stray asterisk while a reply is written.** An action showed its opening `*` until
+  the closing one came. It is in italics from its first word.
+- **A reply cut at its length limit keeps its last line in its bubble**, and an asterisk the
+  model forgot to close no longer shows outside a bubble.
+- **First messages written for you no longer start with the character's name.** "Silas: …" came
+  before what Silas does, as in the example dialogue.
 - **"Kara: …" starts a new paragraph.** When a reply gives each speaker's lines after their
   name, it all ran together in one block. Each name now starts its own paragraph, in bold.
 - **A stressed word in a line of dialogue looks stressed.** In `"I'm *growing up* fast"`, the

@@ -30,7 +30,7 @@ const steps = computed<TourStep[]>(() => {
       target: '.composer',
       side: 'top',
       title: 'Write here',
-      text: 'Say what you say and what you do. Put actions between asterisks, like *I sit down by the fire.* Then press Enter. Nothing to say? The buttons above the box let the character carry on, or make something happen.',
+      text: 'Say what you say and what you do. Put actions between asterisks, like *I sit down by the fire.* Then press Enter. Nothing to say? "Direct the scene", on the left, lets the character carry on, or makes something happen.',
     },
     {
       target: '.messages .message',

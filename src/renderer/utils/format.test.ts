@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { formatMessage } from './format'
+import { closeOpenAction, formatMessage } from './format'
 
 describe('formatMessage', () => {
   it('makes paragraphs and italics, and escapes the rest', () => {
@@ -49,6 +49,16 @@ describe('formatMessage', () => {
         '<p><em>nods</em></p>',
     )
     expect(formatMessage(`"Hi." *${long}*`)).toContain('<em>')
+  })
+})
+
+describe('closeOpenAction', () => {
+  it('closes the action being written, and leaves the rest alone', () => {
+    expect(closeOpenAction('*She waves.* "Hi." *She adjusts her')).toBe('*She waves.* "Hi." *She adjusts her*')
+    expect(closeOpenAction('*She waves.*\n\n*Then ')).toBe('*She waves.*\n\n*Then*')
+    expect(closeOpenAction('"Hi." *')).toBe('"Hi." ')
+    expect(closeOpenAction('*She waves.* "Hi."')).toBe('*She waves.* "Hi."')
+    expect(closeOpenAction('**Stop!** she')).toBe('**Stop!** she')
   })
 })
 

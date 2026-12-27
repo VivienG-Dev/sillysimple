@@ -26,6 +26,10 @@ const THREAD = [
     answer: 'Up to four. They answer in turn, or you click a name to make someone speak. They can talk to each other.',
   },
   {
+    question: 'Can I make a story and send it to a friend?',
+    answer: 'Yes. Choose your characters, write how it begins, press Share. It is one file: they drop it in their library and play.',
+  },
+  {
     question: 'Will my SillyTavern characters work?',
     answer: 'Yes. Drop their PNG or JSON cards into the library. Greetings, lorebooks and favourites come with them.',
   },

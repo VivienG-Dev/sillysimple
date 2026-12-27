@@ -281,7 +281,7 @@ export function readWrittenCard(text: string, options: { partial?: boolean } = {
     personality: personalityOf(body('PERSONALITY')),
     scenario: body('SCENARIO'),
     exampleMessages: examplesOf(body('EXAMPLE DIALOGUE')),
-    firstMessage: body('FIRST MESSAGE'),
+    firstMessage: greetingOf(body('FIRST MESSAGE')),
   }
   for (const [key, value] of Object.entries(texts) as [keyof typeof texts, string][]) {
     if (value) card[key] = value
@@ -290,10 +290,13 @@ export function readWrittenCard(text: string, options: { partial?: boolean } = {
   if (tags.length > 0) card.tags = tags
   const lore = notesOf(body('LORE'))
   if (lore.length > 0) card.lore = lore
-  const greetings = OTHER_GREETINGS.map(body).filter(Boolean)
+  const greetings = OTHER_GREETINGS.map((section) => greetingOf(body(section))).filter(Boolean)
   if (greetings.length > 0) card.otherGreetings = greetings
   return card
 }
+
+/** Small models put "{{char}}: " before a greeting, as in the example dialogue. The chat already says who speaks. */
+const greetingOf = (text: string): string => text.replace(/^\{\{char\}\}\s*:\s*/i, '')
 
 // "Lore" is also written "Lorebook" or "Lore notes".
 const NAMES = SECTIONS.map((section) => (section === 'LORE' ? 'LORE(?:BOOK)?(?:\\s+(?:NOTES|ENTRIES))?' : section.replace(' ', '\\s+'))).join('|')

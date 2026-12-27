@@ -2,7 +2,7 @@ import { Hourglass, MapPin, Zap } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { SceneDirection } from '@shared/types'
 
-// The stage directions as the app shows them: buttons above the message box, and a
+// The stage directions as the app shows them: a menu at the left of the message box, and a
 // small tag on the reply written under one. What the model is told for each is in
 // src/core/prompt/direction.ts.
 

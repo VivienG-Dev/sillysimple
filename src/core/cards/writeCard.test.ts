@@ -83,6 +83,12 @@ describe('reading what the model wrote', () => {
     })
   })
 
+  it('leaves out the name a small model puts before a greeting', () => {
+    const card = readWrittenCard('### NAME\nSilas\n### FIRST MESSAGE\n{{char}}: *He looks up.* "Hmph."\n### SECOND GREETING\n{{char}}: *He polishes the lens.*')
+    expect(card.firstMessage).toBe('*He looks up.* "Hmph."')
+    expect(card.otherGreetings).toEqual(['*He polishes the lens.*'])
+  })
+
   it('reads every greeting when the idea asked for several', () => {
     const more = `${ANSWER}\n\n### THIRD GREETING\n*Dawn.* "You slept on the atlases."\n\n**Fourth greeting:** *She is gone.* A note waits.\n\n### FIFTH GREETING\n"Last boat leaves at dusk."`
     const card = readWrittenCard(more)
