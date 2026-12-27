@@ -63,12 +63,13 @@ const voiceLeaves = computed(() => {
     : ''
 })
 
-/** A picture of the chat is drawn by NovelAI, from keywords and the character's picture. */
-const picturesLeave = computed(() =>
-  settingsStore.settings.picture.engine === 'novelai'
-    ? "To draw a picture, the keywords you see and the character's picture are sent to NovelAI, only when you press Draw. You choose this in Settings > Pictures."
-    : '',
-)
+/** The chosen image service receives the scene description and avatar. */
+const picturesLeave = computed(() => {
+  const engine = settingsStore.settings.picture.engine
+  if (engine === 'off') return ''
+  const destination = engine === 'openrouter' ? 'OpenRouter and its selected provider' : 'NovelAI'
+  return `To draw a picture, the description you see and the character's avatar are sent to ${destination}, only when you press Draw. You choose this in Settings > Pictures.`
+})
 
 // --- Actions -----------------------------------------------------------------------
 

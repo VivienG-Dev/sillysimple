@@ -26,6 +26,8 @@ import type {
   PackDraft,
   PictureDescription,
   PictureStatus,
+  PictureQuote,
+  PictureQuoteOutcome,
   PlaceEvent,
   ReplyProblem,
   Scenario,
@@ -143,14 +145,16 @@ export interface SillyApi {
     cancel(requestId: string): void
   }
 
-  /** Pictures of the chat, drawn by NovelAI with the user's own account (src/main/pictures.ts). */
+  /** Pictures of the chat, drawn by the selected service with the user's own account. */
   pictures: {
     /** What the account has left. `token`: one being typed, not saved yet. Costs nothing. */
     check(token?: string): Promise<PictureStatus>
+    /** Current price and budget for the selected image model. Costs nothing. */
+    quote(withCard: boolean): Promise<PictureQuoteOutcome>
     /** Has the chat model say what there is to see in a message. `chat.cancel` stops it. */
     describe(request: { requestId: string; chatId: string; messageId: string }): Promise<PictureDescription>
     /** Draws a message from these keywords. This is what spends Anlas. */
-    draw(request: { chatId: string; messageId: string; text: string }): Promise<DrawOutcome>
+    draw(request: { chatId: string; messageId: string; text: string; quote?: PictureQuote }): Promise<DrawOutcome>
     /** Deletes a picture. Returns its message as it is now saved. */
     remove(messageId: string, pictureId: string): Promise<ChatMessage>
     /** Saves a copy where the user chooses. False when cancelled. */

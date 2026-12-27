@@ -1,5 +1,6 @@
 import type { LlmMessage } from '../prompt/buildMessages'
 import type { TranscriptLine } from '../prompt/memory'
+import type { PictureStyle } from '@shared/types'
 
 // A picture of the moment a message tells. The chat model says what is to be seen, as the
 // short keywords image models of the anime kind are trained on ("tags"); the user reads
@@ -15,7 +16,7 @@ const MAX_CARD = 3000
 const MAX_CONTEXT_LINE = 1200
 const MAX_TARGET_LINE = 3000
 
-const INSTRUCTIONS = `You turn a moment of a story into keywords for an image generator that knows Danbooru tags.
+const INSTRUCTIONS = `{{task}}
 
 Write exactly {{lineCount}} lines, in English, whatever the language of the story:
 {{who}}
@@ -23,7 +24,7 @@ CLOTHES: what they wear at this moment
 SCENE: one framing (portrait, upper body, cowboy shot or full body), one current pose or action, their visible expression, the setting and established lighting
 
 Rules:
-- short keywords separated by commas, never sentences; aim for 8 to 20 keywords in total, with the essential scene details first on the SCENE line
+{{format}}
 - only what can be seen: no names, no thoughts, no sounds, no feelings that do not show
 - one character alone in the picture: {{char}}
 - draw a single still image at the end of the MESSAGE TO ILLUSTRATE, not a sequence of everything that happened
@@ -45,6 +46,8 @@ export function pictureRequest(from: {
   description: string
   /** The avatar supplies appearance and style; the text model only describes the scene. */
   withCard?: boolean
+  /** General image models understand descriptions; NovelAI uses tag lists. */
+  prose?: boolean
   outfit?: string | null
   place?: string | null
   /** The latest messages, the one to draw last. */
@@ -52,9 +55,11 @@ export function pictureRequest(from: {
 }): LlmMessage[] {
   const lineCount = from.withCard ? 'two' : 'three'
   const instructions = INSTRUCTIONS
+    .replace('{{task}}', from.prose ? 'You describe a single visible moment of a story for an image generator, in concise natural English.' : 'You turn a moment of a story into keywords for an image generator that knows Danbooru tags.')
+    .replace('{{format}}', from.prose ? '- write one short factual sentence per line, at most 100 words in total; no tag lists, no Danbooru tags, no quality slogans' : '- short keywords separated by commas, never sentences; aim for 8 to 20 keywords in total, with the essential scene details first on the SCENE line')
     .replaceAll('{{char}}', from.name)
     .replaceAll('{{lineCount}}', lineCount)
-    .replace('{{who}}', from.withCard ? '' : 'WHO: 1girl, 1boy or 1other, then the hair, the eyes and what makes this character recognizable, from their description')
+    .replace('{{who}}', from.withCard ? '' : from.prose ? 'WHO: a short description of the character\'s established visible appearance' : 'WHO: 1girl, 1boy or 1other, then the hair, the eyes and what makes this character recognizable, from their description')
     .replace('{{appearance}}', from.withCard ? AVATAR_APPEARANCE : '- keep the character\'s physical traits faithful to their description; do not invent missing details')
   const lines = from.lines.slice(-PICTURE_LINES)
   const target = lines.at(-1)
@@ -117,4 +122,29 @@ export const AVOID = 'lowres, worst quality, bad quality, jpeg artifacts, bad an
 /** What is sent: the user's keywords, and what every picture is asked. */
 export function picturePrompt(text: string): string {
   return `${text.trim().replace(/[,\s]+$/, '')}, solo, ${QUALITY}`
+}
+
+/** Prose keeps relationships, negations and sentence order, rather than turning them into tags. */
+export function readPictureDescription(written: string, withCard: boolean): string {
+  const sections = [...written.matchAll(/^[\s*#>_-]*(WHO|CLOTHES|CLOTHING|SCENE)\s*[*_]*\s*:\s*[*_]*(.*)$/gim)]
+    .filter((match) => !withCard || match[1]?.toUpperCase() !== 'WHO')
+    .map((match) => ({ label: match[1]?.toUpperCase(), text: (match[2] ?? '').replace(/^[\s*`_]+|[\s*`_]+$/g, '').trim() }))
+    .filter(({ text }) => text && !/^(?:none|unknown|n\/a|not specified)[.!]?$/i.test(text))
+  if (!sections.some(({ label }) => label === 'SCENE')) return ''
+  const text = sections.map(({ text }) => /[.!?]$/.test(text) ? text : `${text}.`).join(' ')
+  // An overlong answer needs review instead of silently cutting a sentence.
+  return text.length <= PICTURE_TEXT_MAX ? text : ''
+}
+
+export function openRouterPicturePrompt(text: string, withCard: boolean, style: PictureStyle): string {
+  return [
+    'Create one image of a single character at the moment described below. No text, captions, panels or watermark.',
+    withCard && 'Use the attached avatar as the identity reference: preserve the same recognizable face, hair, eyes and distinguishing features. Follow the described current clothes, pose, expression and setting, even when they differ from the reference. Do not copy its background or pose by default.',
+    style === 'realistic'
+      ? 'Render as a realistic photograph, with natural skin texture and believable materials. Preserve the character\'s recognizable features while translating any illustrated reference into a photographic appearance. Use the lighting described in the scene.'
+      : style === 'anime'
+        ? 'Render as an anime illustration while preserving the character\'s recognizable features.'
+        : withCard ? 'Follow the art style of the avatar.' : 'Use a coherent visual style appropriate to the scene.',
+    `Scene to depict:\n${text.trim()}`,
+  ].filter(Boolean).join('\n\n')
 }

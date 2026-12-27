@@ -15,9 +15,11 @@ const draft = computed(() => (picturesStore.draft?.messageId === props.messageId
 const address = (picture: ChatPicture): string => `card://picture/${picture.id}`
 
 const price = computed(() => {
-  const { account, cost } = picturesStore
-  if (!account || cost === null) return ''
-  return `${cost === 0 ? 'Included in your Opus plan' : `Costs about ${cost} Anlas`} · ${account.anlas.toLocaleString('en')} left`
+  if (picturesStore.pricing) return 'Checking the price…'
+  const quote = draft.value?.quote
+  if (!quote) return 'Price not checked'
+  if (quote.currency === 'anlas') return `${quote.amount === 0 ? 'Included in your Opus plan' : `Costs about ${quote.amount} Anlas`} · ${quote.balance?.toLocaleString('en')} left`
+  return `${quote.amount === null ? 'Variable price' : `Estimated $${quote.amount.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`} per image${quote.balance === null ? '' : ` · $${quote.balance.toFixed(2)} available`}`
 })
 
 // The panel, then the picture, open at the foot of the chat: bring them in sight.
@@ -59,6 +61,7 @@ async function remove(picture: ChatPicture): Promise<void> {
           <img :src="address(picture)" :alt="picture.text" />
         </button>
         <figcaption>
+          <span v-if="picture.model" class="source" :title="picture.model">{{ picture.costUsd !== undefined ? `$${picture.costUsd.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}` : picture.engine }}</span>
           <button type="button" aria-label="Save the picture" title="Save the picture" @click="save(picture)"><Download :size="14" /></button>
           <button type="button" aria-label="Delete the picture" title="Delete the picture" @click="remove(picture)"><Trash2 :size="14" /></button>
         </figcaption>
@@ -79,26 +82,33 @@ async function remove(picture: ChatPicture): Promise<void> {
           rows="4"
           maxlength="1200"
           spellcheck="false"
-          aria-label="What to draw, in keywords"
-          :placeholder="draft.withCard ? 'blue coat, upper body, smile, snow, forest' : '1girl, red hair, green eyes, blue coat, upper body, smile, snow, forest'"
+          aria-label="What to draw"
+          :placeholder="picturesStore.prose ? 'The character wears a blue coat and sits by the window, smiling as snow falls outside.' : draft.withCard ? 'blue coat, upper body, smile, snow, forest' : '1girl, red hair, green eyes, blue coat, upper body, smile, snow, forest'"
           :disabled="draft.phase === 'drawing'"
         />
         <p class="hint">
-          Prepared by your chat model from this reply and recent messages, in English keywords. Review and change what you like before drawing.
-          {{ draft.withCard ? `${name}'s avatar is the reference for their appearance and art style. Use these keywords for the current outfit, pose and scene.` : `${name} has no picture: describe them well.` }}
+          Prepared by your chat model from this reply and recent messages. Review and change what you like before sending it to {{ picturesStore.service }}.
+          {{ draft.withCard ? `${name}'s avatar supplies their appearance. Describe the current outfit, pose and scene here.` : `${name} has no picture: describe them well.` }}
         </p>
       </template>
 
       <p v-if="draft.error" class="error" role="alert">
         {{ draft.error }} <RouterLink v-if="draft.error.includes('Settings')" to="/settings/pictures">Open</RouterLink>
       </p>
+      <p v-if="picturesStore.stale" class="error" role="alert">The image settings changed. Use Describe again before drawing.</p>
+      <p v-if="draft.quote?.currency === 'usd'" class="hint">
+        {{ draft.quote.detail }}
+        <a href="https://openrouter.ai/collections/image-models" target="_blank" rel="noreferrer">Model rates</a>
+        The description and avatar are sent to OpenRouter and its selected provider when you press Draw.
+      </p>
 
       <div v-if="draft.phase !== 'describing'" class="foot">
-        <span class="price" :class="{ short: picturesStore.tooDear }">{{ picturesStore.tooDear ? `Not enough Anlas. ${price}` : price }}</span>
+        <span class="price" :class="{ short: picturesStore.tooDear }">{{ picturesStore.tooDear ? `Not enough credits. ${price}` : price }}</span>
+        <button v-if="!draft.quote && !picturesStore.stale" type="button" class="btn btn-small" :disabled="picturesStore.pricing" @click="picturesStore.refreshPrice()">Check price</button>
         <button type="button" class="btn btn-small" title="Have the model describe the scene again" :disabled="draft.phase === 'drawing'" @click="picturesStore.describeAgain()">
           <RefreshCw :size="13" />Describe again
         </button>
-        <button type="submit" class="btn btn-small btn-primary" :disabled="draft.phase === 'drawing' || !draft.text.trim() || picturesStore.tooDear">
+        <button type="submit" class="btn btn-small btn-primary" :disabled="draft.phase === 'drawing' || !draft.text.trim() || !draft.quote || picturesStore.pricing || picturesStore.stale || picturesStore.tooDear">
           <LoaderCircle v-if="draft.phase === 'drawing'" :size="13" class="spin" />{{ draft.phase === 'drawing' ? 'Drawing…' : 'Draw' }}
         </button>
       </div>
@@ -153,6 +163,14 @@ figcaption {
   gap: 4px;
   opacity: 0;
   transition: opacity 0.12s;
+}
+.source {
+  align-self: center;
+  padding: 5px 8px;
+  border-radius: var(--radius-pill);
+  background: rgb(11 7 4 / 0.72);
+  color: #fff;
+  font-size: 11px;
 }
 figure:hover figcaption,
 figcaption:focus-within {

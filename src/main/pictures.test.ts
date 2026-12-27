@@ -1,30 +1,34 @@
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
-import { ipcMain } from 'electron'
+import { ipcMain, nativeImage } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
+import { pictureSelection } from '@shared/providers'
 import { openChatDatabase, type ChatDatabase } from './chatDatabase'
 import { portraitFile } from './characters'
 import type { KeyStore } from './keyStore'
 import { drawPicture, readAccount } from './novelai'
 import { registerPictures, type Pictures } from './pictures'
+import { getSettings } from './settings'
+import { drawOpenRouterPicture, listImageModels, planImage, readImageBudget } from './openrouterPictures'
 
 vi.mock('electron', () => ({
   app: {},
   BrowserWindow: {},
   dialog: {},
   ipcMain: { handle: vi.fn() },
-  nativeImage: { createFromPath: vi.fn(() => ({ isEmpty: () => true })) },
+  nativeImage: { createFromPath: vi.fn(), createFromBuffer: vi.fn() },
 }))
 vi.mock('./characters', () => ({
   getCharacter: vi.fn(async () => ({ id: 'mina', name: 'Mina', description: 'Red hair, green eyes, a white dress.' })),
   portraitFile: vi.fn(),
 }))
 vi.mock('./settings', () => ({
-  getSettings: vi.fn(async () => ({ ...DEFAULT_SETTINGS, picture: { engine: 'novelai', model: 'curated' } })),
+  getSettings: vi.fn(),
 }))
+vi.mock('./openrouterPictures', () => ({ drawOpenRouterPicture: vi.fn(), listImageModels: vi.fn(), planImage: vi.fn(), readImageBudget: vi.fn() }))
 vi.mock('./novelai', () => ({
   drawPicture: vi.fn(),
   readAccount: vi.fn(),
@@ -42,6 +46,8 @@ describe('pictures of a chat with an avatar', () => {
 
   beforeEach(() => {
     vi.clearAllMocks()
+    vi.mocked(getSettings).mockResolvedValue({ ...DEFAULT_SETTINGS, picture: { ...DEFAULT_SETTINGS.picture, engine: 'novelai' } })
+    vi.mocked(nativeImage.createFromPath).mockReturnValue({ isEmpty: () => true } as Electron.NativeImage)
     folder = mkdtempSync(join(tmpdir(), 'silly-pictures-'))
     db = openChatDatabase(':memory:')
     chatId = db.createChat('mina', { id: 'reply', role: 'assistant', content: '*She puts on a blue coat and walks into the snow.*', createdAt: 1 }).id
@@ -120,5 +126,63 @@ describe('pictures of a chat with an avatar', () => {
     ask.mockResolvedValue({ status: 'done', text: 'CLOTHES: blue coat' })
     const result = await handler(IPC.picturesDescribe)(event, { chatId, messageId: 'reply', requestId: 'describe' })
     expect(result).toMatchObject({ status: 'error', text: '', withCard: true })
+  })
+
+  function useOpenRouter() {
+    const settings = { ...DEFAULT_SETTINGS, picture: { ...DEFAULT_SETTINGS.picture, engine: 'openrouter' as const, openrouterStyle: 'realistic' as const } }
+    vi.mocked(getSettings).mockResolvedValue(settings)
+    vi.mocked(readImageBudget).mockResolvedValue(1)
+    vi.mocked(planImage).mockResolvedValue({ model: settings.picture.openrouterModel, provider: 'seed', costUsd: 0.04, detail: 'Seed', parameters: {}, minReferenceEdge: 1, maxReferencePixels: null })
+    return { selection: pictureSelection(settings.picture), currency: 'usd' as const, amount: 0.04, balance: 1, withCard: true, detail: 'Seed' }
+  }
+
+  it('connects to OpenRouter and uses only its image key', async () => {
+    useOpenRouter()
+    vi.mocked(listImageModels).mockResolvedValue([{ id: 'vendor/image', name: 'Image' }])
+    expect(await handler(IPC.picturesCheck)(event)).toMatchObject({ ok: true, engine: 'openrouter', balanceUsd: 1, models: [{ id: 'vendor/image' }] })
+    expect(keys.get).toHaveBeenLastCalledWith('picture:openrouter')
+    expect(readAccount).not.toHaveBeenCalled()
+  })
+
+  it('quotes the selected model and prepares prose without sending the avatar to the chat model', async () => {
+    const quote = useOpenRouter()
+    expect(await handler(IPC.picturesQuote)(event, true)).toEqual({ ok: true, quote })
+    ask.mockResolvedValue({ status: 'done', text: 'WHO: Red hair.\nCLOTHES: A blue coat.\nSCENE: She sits beside the window.' })
+    const result = await handler(IPC.picturesDescribe)(event, { chatId, messageId: 'reply', requestId: 'describe' })
+    expect(result).toMatchObject({ text: 'A blue coat. She sits beside the window.', selection: quote.selection, withCard: true })
+    expect(ask.mock.calls[0]![2].messages[0]!.content).toContain('concise natural English')
+    expect(JSON.stringify(ask.mock.calls[0])).not.toContain('base64')
+  })
+
+  it('requires a current price preview and refuses stale settings or increased costs before spending', async () => {
+    const quote = useOpenRouter()
+    const draw = handler(IPC.picturesDraw)
+    const request = { chatId, messageId: 'reply', text: 'She sits beside a window.' }
+    expect(await draw(event, request)).toMatchObject({ status: 'error', error: expect.stringContaining('price before drawing') })
+    expect(await draw(event, { ...request, quote: { ...quote, selection: 'old-model' } })).toMatchObject({ status: 'error', error: expect.stringContaining('settings changed') })
+    expect(await draw(event, { ...request, quote: { ...quote, amount: 0.01 } })).toMatchObject({ status: 'error', error: expect.stringContaining('price changed') })
+    vi.mocked(readImageBudget).mockResolvedValue(0.01)
+    expect(await draw(event, { ...request, quote })).toMatchObject({ status: 'error', error: expect.stringContaining('Not enough OpenRouter') })
+    expect(drawOpenRouterPicture).not.toHaveBeenCalled()
+    expect(drawPicture).not.toHaveBeenCalled()
+    expect(pictures.busy()).toBe(false)
+  })
+
+  it('sends avatar pixels to OpenRouter and persists the image, model and reported cost', async () => {
+    const quote = useOpenRouter()
+    const avatar = Buffer.from('clean avatar pixels')
+    const resize = vi.fn(() => ({ toPNG: () => avatar }))
+    vi.mocked(nativeImage.createFromPath).mockReturnValue({ isEmpty: () => false, getSize: () => ({ width: 600, height: 800 }), resize } as unknown as Electron.NativeImage)
+    vi.mocked(nativeImage.createFromBuffer).mockReturnValue({ isEmpty: () => false, toJPEG: () => Buffer.from('jpeg output') } as unknown as Electron.NativeImage)
+    vi.mocked(drawOpenRouterPicture).mockResolvedValue({ image: Buffer.from('generated image'), costUsd: 0.04 })
+    const result = await handler(IPC.picturesDraw)(event, { chatId, messageId: 'reply', text: 'She sits beside a window.', quote })
+    expect(result).toMatchObject({ status: 'done', costUsd: 0.04, account: null })
+    expect(drawOpenRouterPicture).toHaveBeenCalledWith('test-token', expect.objectContaining({ reference: avatar, prompt: expect.stringContaining('realistic photograph') }))
+    expect(resize).toHaveBeenCalledWith({ width: 600, height: 800, quality: 'best' })
+    const saved = db.getMessages(chatId)[0]!.pictures![0]!
+    expect(saved).toMatchObject({ engine: 'openrouter', model: 'bytedance-seed/seedream-4.5', costUsd: 0.04 })
+    expect(readFileSync(join(folder, 'pictures', `${saved.id}.jpg`)).toString()).toBe('jpeg output')
+    expect(drawPicture).not.toHaveBeenCalled()
+    expect(pictures.busy()).toBe(false)
   })
 })

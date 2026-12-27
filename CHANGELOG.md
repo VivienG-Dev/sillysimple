@@ -11,7 +11,8 @@ What changes from one version of SillySimple to the next. The installers are on
 - **Pictures of the chat (beta).** *Draw*, under a reply, makes a picture of that moment with the
   character as on their card. The model says what there is to see, you change what you like, and
   what it costs is shown before anything is drawn. The pictures stay in the chat and are part of
-  backups. They are drawn by NovelAI with your own account. Off until you
+  backups. Choose NovelAI or OpenRouter with your own account. OpenRouter offers models that accept an avatar,
+  with realistic, anime or avatar-matched rendering, live price previews and reported costs saved with each image. Off until you
   turn it on: *Settings › Pictures*. The avatar guides appearance and art style; the chat supplies
   the current outfit, pose and scene. Cards without an avatar use their written description.
 

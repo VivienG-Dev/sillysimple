@@ -73,7 +73,7 @@ import {
 } from '@core/prompt/place'
 import { activePersona } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { CLOUD_PROVIDERS, cloudProvider, ELEVENLABS, keySlot, NOVELAI, voiceKeySlot } from '@shared/providers'
+import { CLOUD_PROVIDERS, cloudProvider, ELEVENLABS, keySlot, NOVELAI, OPENROUTER_IMAGES, voiceKeySlot } from '@shared/providers'
 import {
   MAX_CHAT_MEMBERS,
   type Attempt,
@@ -232,13 +232,14 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     return modelLists.get(listKey(target))?.find((item) => item.id === model)?.contextLength ?? null
   }
 
-  /** Only the slots keySlot() and voiceKeySlot() can produce are accepted from the page. */
+  /** Only the slots of keySlot(), voiceKeySlot() and the picture services are accepted from the page. */
   function checkSlot(slot: string): void {
     const known =
       CLOUD_PROVIDERS.some((provider) => provider.id === slot) ||
       /^custom:https?:\/\/[^/]+$/.test(slot) ||
       slot === 'voice:elevenlabs' ||
       slot === NOVELAI.keySlot ||
+      slot === OPENROUTER_IMAGES.keySlot ||
       /^voice:custom:https?:\/\/[^/]+$/.test(slot)
     if (!known) throw new Error('Unknown key slot.')
   }

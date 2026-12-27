@@ -670,7 +670,12 @@ function picturesOf(column: unknown): ChatPicture[] {
     return Array.isArray(list)
       ? list
           .filter((item) => typeof item?.id === 'string')
-          .map((item) => ({ id: item.id as string, text: String(item.text ?? ''), createdAt: Number(item.createdAt) || 0 }))
+          .map((item) => ({
+            id: item.id as string, text: String(item.text ?? ''), createdAt: Number(item.createdAt) || 0,
+            ...((item.engine === 'novelai' || item.engine === 'openrouter') && { engine: item.engine as 'novelai' | 'openrouter' }),
+            ...(typeof item.model === 'string' && { model: item.model }),
+            ...(typeof item.costUsd === 'number' && Number.isFinite(item.costUsd) && item.costUsd >= 0 && { costUsd: item.costUsd }),
+          }))
       : []
   } catch {
     return []

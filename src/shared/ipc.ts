@@ -80,6 +80,7 @@ export const IPC = {
   voiceSample: 'voice:sample',
   voiceCancel: 'voice:cancel',
   picturesCheck: 'pictures:check',
+  picturesQuote: 'pictures:quote',
   picturesDescribe: 'pictures:describe',
   picturesDraw: 'pictures:draw',
   picturesRemove: 'pictures:remove',

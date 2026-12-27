@@ -204,6 +204,23 @@ it in their list of models. It is capped at 32,768 tokens (`AUTO_CONTEXT_LIMIT`)
 server does not say, the size set by hand is used (8192 by default). Ollama only knows once the
 model is in memory, so the first message of a session loads it before reading the value.
 
+**Pictures of the chat** are optional (Settings › Pictures). Draw under a reply prepares a
+scene description for review, then sends it and the avatar to the chosen image service.
+NovelAI V4.5 uses tags and a character-and-style reference. OpenRouter uses its dedicated
+Images API, natural English descriptions and an avatar reference, with a choice of
+avatar-matched, realistic or anime rendering. Its model list comes from the live catalog,
+filtered for text-and-image input and raster image output. Seedream 4.5 is the initial
+choice; models and prices may change. The local generator connection is not implemented yet.
+
+Image keys are encrypted in separate slots (`picture:novelai`, `picture:openrouter`).
+OpenRouter checks the key/account budget and model endpoint prices before drawing. Fixed
+per-image prices include the reference; token/megapixel or otherwise unresolved prices
+are shown as variable, never as free. A changed model, style, avatar presence or increased
+fixed price requires a refreshed preview. Generation is never retried automatically.
+The provider/model and reported OpenRouter cost are saved with the image in chat backups.
+Only the scene description and stripped avatar pixels are sent to the image service;
+the chat model separately reads the selected reply and up to three preceding messages.
+
 **The character's mood** shows on its picture as a small manga-style symbol after a reply
 (`components/MoodEmote.vue`). The mood is read from the words of the reply with word lists, in
 English and French (`src/core/mood/detectMood.ts`): no request to the model, and no symbol when

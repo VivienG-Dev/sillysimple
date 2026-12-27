@@ -280,6 +280,9 @@ export interface ChatPicture {
   /** The keywords it was drawn from. */
   text: string
   createdAt: number
+  engine?: 'novelai' | 'openrouter'
+  model?: string
+  costUsd?: number
 }
 
 /** A character taking part in a chat. */
@@ -598,11 +601,14 @@ export type SpeakOutcome =
  * `full`, on many more, which knows more styles and is less predictable.
  */
 export type PictureModel = 'curated' | 'full'
+export type PictureStyle = 'avatar' | 'realistic' | 'anime'
 
 export interface PictureSettings {
   /** What draws the pictures. `off`: nothing does, and nothing is sent anywhere. */
-  engine: 'off' | 'novelai'
+  engine: 'off' | 'novelai' | 'openrouter'
   model: PictureModel
+  openrouterModel: string
+  openrouterStyle: PictureStyle
 }
 
 /** What the NovelAI account has left to draw with. */
@@ -612,7 +618,26 @@ export interface PictureAccount {
   anlas: number
 }
 
-export type PictureStatus = { ok: true; account: PictureAccount } | { ok: false; error: string }
+export interface PictureImageModel {
+  id: string
+  name: string
+}
+
+export type PictureStatus =
+  | { ok: true; engine: 'novelai'; account: PictureAccount }
+  | { ok: true; engine: 'openrouter'; models: PictureImageModel[]; balanceUsd: number | null }
+  | { ok: false; error: string }
+
+/** Price reviewed before drawing; a null amount means the provider bills a variable price. */
+export interface PictureQuote {
+  selection: string
+  withCard: boolean
+  currency: 'anlas' | 'usd'
+  amount: number | null
+  balance: number | null
+  detail: string
+}
+export type PictureQuoteOutcome = { ok: true; quote: PictureQuote } | { ok: false; error: string }
 
 /** What the chat model proposes to draw. */
 export interface PictureDescription {
@@ -621,10 +646,12 @@ export interface PictureDescription {
   /** The character's card has a picture, which is used to draw them alike (and costs a little more). */
   withCard: boolean
   error?: string
+  /** Detect a service, model or style change while preparing a picture. */
+  selection?: string
 }
 
 export type DrawOutcome =
-  | { status: 'done'; message: ChatMessage; /** Null: could not be read again. */ account: PictureAccount | null }
+  | { status: 'done'; message: ChatMessage; /** NovelAI only; null when unavailable. */ account: PictureAccount | null; costUsd?: number }
   | { status: 'error'; error: string }
 
 /** Whether the app looks for a new version of itself (Settings › Data & Privacy). */

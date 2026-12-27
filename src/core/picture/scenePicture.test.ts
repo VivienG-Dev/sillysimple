@@ -1,7 +1,29 @@
 import { describe, expect, it } from 'vitest'
-import { PICTURE_TEXT_MAX, picturePrompt, pictureRequest, readPictureText } from './scenePicture'
+import { PICTURE_TEXT_MAX, openRouterPicturePrompt, picturePrompt, pictureRequest, readPictureDescription, readPictureText } from './scenePicture'
 
 describe('what is to be drawn', () => {
+  it('prepares natural prose for general image models without asking for manga tags', () => {
+    const [system, user] = pictureRequest({ name: 'Mina', description: 'Red hair.', withCard: true, prose: true, lines: [{ name: 'Mina', content: '*She sits by the window.*' }] })
+    expect(system!.content).toContain('concise natural English')
+    expect(system!.content).not.toContain('WHO: 1girl')
+    expect(user!.content).not.toContain('Red hair.')
+    expect(readPictureDescription('WHO: Red hair.\nCLOTHES: A blue coat, without a scarf.\nSCENE: She sits beside the window, looking outside.', true))
+      .toBe('A blue coat, without a scarf. She sits beside the window, looking outside.')
+    expect(readPictureDescription('CLOTHES: unknown\nSCENE: She sits.', true)).toBe('She sits.')
+    expect(readPictureDescription('CLOTHES: A blue coat.', true)).toBe('')
+    expect(readPictureDescription('WHO: Red hair.\nSCENE: She sits.', false)).toBe('Red hair. She sits.')
+  })
+
+  it('requests a photographic rendering without copying an illustrated avatar style', () => {
+    const prompt = openRouterPicturePrompt('A blue coat by a window.', true, 'realistic')
+    expect(prompt).toContain('realistic photograph')
+    expect(prompt).toContain('identity reference')
+    expect(prompt).toContain('Follow the described current clothes')
+    expect(prompt).not.toContain('Follow the art style of the avatar')
+    expect(prompt).not.toMatch(/masterpiece|very aesthetic|1girl/)
+    expect(openRouterPicturePrompt('A blue coat.', true, 'avatar')).toContain('Follow the art style of the avatar')
+    expect(openRouterPicturePrompt('A blue coat.', false, 'anime')).not.toContain('attached avatar')
+  })
   it('gives the model the character, what is known of the scene, and the last messages', () => {
     const [system, user] = pictureRequest({
       name: 'Mina',

@@ -12,21 +12,24 @@ import {
   picturePrompt,
   pictureRequest,
   readPictureText,
+  readPictureDescription,
+  openRouterPicturePrompt,
 } from '@core/picture/scenePicture'
 import { activePersona } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { NOVELAI, pictureCost } from '@shared/providers'
-import type { ChatMessage, ChatPicture, DrawOutcome, PictureDescription, PictureStatus, WriteCharacterOutcome } from '@shared/types'
+import { pictureService, pictureSelection, pictureCost } from '@shared/providers'
+import type { ChatMessage, ChatPicture, DrawOutcome, PictureAccount, PictureDescription, PictureQuote, PictureQuoteOutcome, PictureStatus, WriteCharacterOutcome } from '@shared/types'
 import { getCharacter, portraitFile } from './characters'
 import type { ChatDatabase } from './chatDatabase'
 import type { KeyStore } from './keyStore'
 import { drawPicture, readAccount, REFERENCE_SIZE } from './novelai'
+import { drawOpenRouterPicture, listImageModels, planImage, readImageBudget, type OpenRouterPicturePlan } from './openrouterPictures'
 import { getSettings } from './settings'
 import { isPictureId, pictureName, PICTURES } from './userData'
 
 // Pictures of the chat, drawn by an online service when the user asks for one:
 //   1. describe: the chat model says what there is to see, and the user reads it
-//   2. draw: NovelAI draws it, from those words and the picture of the character's card
+//   2. draw: the selected service draws it, from those words and the character's avatar
 // A picture belongs to a message. Its file is in the `pictures` folder of the app's data.
 
 const JPEG_QUALITY = 92
@@ -66,10 +69,36 @@ export function registerPictures(
   }
 
   ipcMain.handle(IPC.picturesCheck, async (_event, typed?: string): Promise<PictureStatus> => {
-    const token = String(typed ?? '').trim() || (await keys.get(NOVELAI.keySlot))
-    if (!token) return { ok: false, error: 'There is no NovelAI token yet. Add one in Settings > Pictures.' }
     try {
-      return { ok: true, account: await readAccount(token) }
+      const { picture } = await getSettings()
+      if (picture.engine === 'off') return { ok: false, error: 'Pictures are turned off in Settings > Pictures.' }
+      const service = pictureService(picture.engine)
+      const token = String(typed ?? '').trim() || (await keys.get(service.keySlot))
+      if (!token) return { ok: false, error: `There is no ${service.name} key yet. Add one in Settings > Pictures.` }
+      if (picture.engine === 'openrouter') {
+        const [models, balanceUsd] = await Promise.all([listImageModels(), readImageBudget(token)])
+        return { ok: true, engine: 'openrouter', models, balanceUsd }
+      }
+      return { ok: true, engine: 'novelai', account: await readAccount(token) }
+    } catch (error) {
+      return { ok: false, error: words(error) }
+    }
+  })
+
+  ipcMain.handle(IPC.picturesQuote, async (_event, withCard: boolean): Promise<PictureQuoteOutcome> => {
+    try {
+      const { picture } = await getSettings()
+      if (picture.engine === 'off') throw new Error('Pictures are turned off in Settings > Pictures.')
+      const service = pictureService(picture.engine)
+      const token = await keys.get(service.keySlot)
+      if (!token) throw new Error(`There is no ${service.name} key yet. Add one in Settings > Pictures.`)
+      const common = { selection: pictureSelection(picture), withCard: Boolean(withCard) }
+      if (picture.engine === 'openrouter') {
+        const [plan, balance] = await Promise.all([planImage(picture.openrouterModel, common.withCard), readImageBudget(token)])
+        return { ok: true, quote: { ...common, currency: 'usd', amount: plan.costUsd, balance, detail: plan.detail } }
+      }
+      const account = await readAccount(token)
+      return { ok: true, quote: { ...common, currency: 'anlas', amount: pictureCost(account, common.withCard), balance: account.anlas, detail: account.opus ? 'Opus plan' : 'NovelAI' } }
     } catch (error) {
       return { ok: false, error: words(error) }
     }
@@ -84,7 +113,10 @@ export function registerPictures(
     }
     const { chat, history, last, character } = moment
     const withCard = (await portraitFile(character.id)) !== null
-    const persona = activePersona(await getSettings())
+    const settings = await getSettings()
+    const persona = activePersona(settings)
+    const selection = pictureSelection(settings.picture)
+    const prose = settings.picture.engine === 'openrouter'
     const names = new Map<string, string>()
     for (const { characterId } of chat.members) names.set(characterId, (await getCharacter(characterId))?.name ?? '')
     const nameOf = (message: ChatMessage): string =>
@@ -95,26 +127,27 @@ export function registerPictures(
         name: character.name,
         description: character.description,
         withCard,
+        prose,
         // Noted after the latest reply: an older message may have been somewhere else, dressed otherwise.
         outfit: last ? chat.outfits?.[character.id] : null,
         place: last ? chat.place : null,
         lines: history.slice(-PICTURE_LINES).map((message) => ({ name: nameOf(message), content: seen(message.content) })),
       }),
-      maxTokens: PICTURE_REPLY_TOKENS,
+      maxTokens: prose ? 360 : PICTURE_REPLY_TOKENS,
       temperature: PICTURE_TEMPERATURE,
       what: 'what to draw',
     })
-    const text = readPictureText(written.text, character.name, withCard)
+    const text = prose ? readPictureDescription(written.text, withCard) : readPictureText(written.text, character.name, withCard)
     if (written.status === 'done' && !text) {
-      return { status: 'error', text: '', withCard, error: 'The model did not manage to say what to draw. Try again, or write it yourself.' }
+      return { status: 'error', text: '', withCard, selection, error: 'The model did not manage to say what to draw. Try again, or write it yourself.' }
     }
     if (written.status === 'done' && written.cut) {
-      return { status: 'error', text, withCard, error: 'The description was cut short. Review it or use Describe again before drawing.' }
+      return { status: 'error', text, withCard, selection, error: 'The description was cut short. Review it or use Describe again before drawing.' }
     }
-    return { status: written.status, text, withCard, ...(written.error && { error: written.error }) }
+    return { status: written.status, text, withCard, selection, ...(written.error && { error: written.error }) }
   })
 
-  ipcMain.handle(IPC.picturesDraw, async (_event, request: { chatId: string; messageId: string; text: string }): Promise<DrawOutcome> => {
+  ipcMain.handle(IPC.picturesDraw, async (_event, request: { chatId: string; messageId: string; text: string; quote?: PictureQuote }): Promise<DrawOutcome> => {
     const fail = (error: string): DrawOutcome => ({ status: 'error', error })
     if (drawing) return fail('A picture is already being drawn.')
     const text = String(request.text ?? '').trim().slice(0, PICTURE_TEXT_MAX)
@@ -124,34 +157,43 @@ export function registerPictures(
     const startedAt = Date.now()
     try {
       const { picture: settings } = await getSettings()
-      if (settings.engine !== 'novelai') return fail('Pictures are turned off in Settings > Pictures.')
-      const token = await keys.get(NOVELAI.keySlot)
-      if (!token) return fail('There is no NovelAI token yet. Add one in Settings > Pictures.')
+      if (settings.engine === 'off') return fail('Pictures are turned off in Settings > Pictures.')
+      const service = pictureService(settings.engine)
+      if (request.quote && request.quote.selection !== pictureSelection(settings)) return fail('The image settings changed. Close Draw and open it again to review the new description and price.')
+      const token = await keys.get(service.keySlot)
+      if (!token) return fail(`There is no ${service.name} key yet. Add one in Settings > Pictures.`)
 
       const { character } = await momentOf(String(request.chatId), String(request.messageId))
       const card = await portraitFile(character.id)
-      const reference = card ? framed(card) : undefined
+      if (request.quote && request.quote.withCard !== Boolean(card)) return fail('The avatar changed. Close Draw and open it again to review the new price.')
+      let bytes: Buffer
+      let left: PictureAccount | null = null
+      let costUsd: number | undefined
+      if (settings.engine === 'openrouter') {
+        if (!request.quote || request.quote.currency !== 'usd') return fail('Review the OpenRouter price before drawing. Close Draw and open it again.')
+        const [plan, balance] = await Promise.all([planImage(settings.openrouterModel, Boolean(card)), readImageBudget(token)])
+        if (request.quote.amount !== null && (plan.costUsd === null || plan.costUsd > request.quote.amount + 0.000001)) return fail('The image price changed. Close Draw and open it again to review the new price.')
+        if (balance !== null && (balance <= 0 || (plan.costUsd !== null && balance < plan.costUsd))) return fail('Not enough OpenRouter credits or key budget. Check your OpenRouter account.')
+        const reference = card ? openRouterReference(card, plan) : undefined
+        const result = await drawOpenRouterPicture(token, { plan, prompt: openRouterPicturePrompt(text, Boolean(reference), settings.openrouterStyle), ...(reference && { reference }) })
+        bytes = result.image
+        costUsd = result.costUsd
+      } else {
+        const reference = card ? framed(card) : undefined
+        const account = await readAccount(token)
+        const cost = pictureCost(account, reference !== undefined)
+        if (request.quote && (request.quote.currency !== 'anlas' || (request.quote.amount !== null && cost > request.quote.amount))) return fail('The image price changed. Close Draw and open it again to review the new price.')
+        if (account.anlas < cost) return fail(`This picture costs ${cost} Anlas and you have ${account.anlas} left.`)
+        bytes = await drawPicture(token, { model: settings.model, prompt: picturePrompt(text), avoid: AVOID, seed: Math.floor(Math.random() * 2 ** 32), ...(reference && { reference }) })
+        left = await readAccount(token).catch(() => null)
+      }
+      const decoded = nativeImage.createFromBuffer(bytes)
+      if (decoded.isEmpty()) return fail(`${service.name} answered with something that is not a picture.`)
 
-      // Looked at just before, so that nothing is spent without the user having enough of it.
-      const account = await readAccount(token)
-      const cost = pictureCost(account, reference !== undefined)
-      if (account.anlas < cost) return fail(`This picture costs ${cost} Anlas and you have ${account.anlas} left.`)
-
-      const png = await drawPicture(token, {
-        model: settings.model,
-        prompt: picturePrompt(text),
-        avoid: AVOID,
-        seed: Math.floor(Math.random() * 2 ** 32),
-        ...(reference && { reference }),
-      })
-      const decoded = nativeImage.createFromBuffer(png)
-      if (decoded.isEmpty()) return fail('NovelAI answered with something that is not a picture.')
-
-      const message = await keep(String(request.messageId), text, decoded.toJPEG(JPEG_QUALITY))
+      const message = await keep(String(request.messageId), text, decoded.toJPEG(JPEG_QUALITY), { engine: settings.engine, model: settings.engine === 'openrouter' ? settings.openrouterModel : settings.model, ...(costUsd !== undefined && { costUsd }) })
       if (!message) return fail('This message was deleted while its picture was being drawn.')
-      const left = await readAccount(token).catch(() => null)
-      console.log(`[picture] NovelAI ${settings.model}: done, ${reference ? 'with the card' : 'without a card picture'}, ${Date.now() - startedAt} ms${left ? `, ${account.anlas - left.anlas} Anlas spent` : ''}`)
-      return { status: 'done', message, account: left }
+      console.log(`[picture] ${service.name}: done, ${card ? 'with the card' : 'without a card picture'}, ${Date.now() - startedAt} ms${costUsd !== undefined ? `, $${costUsd}` : ''}`)
+      return { status: 'done', message, account: left, ...(costUsd !== undefined && { costUsd }) }
     } catch (error) {
       console.warn('[picture] not drawn:', words(error))
       return fail(words(error))
@@ -161,8 +203,8 @@ export function registerPictures(
   })
 
   /** Saves a picture with its message. Null when the message is gone. */
-  async function keep(messageId: string, text: string, jpeg: Buffer): Promise<ChatMessage | null> {
-    const picture: ChatPicture = { id: crypto.randomUUID(), text, createdAt: Date.now() }
+  async function keep(messageId: string, text: string, jpeg: Buffer, source: Pick<ChatPicture, 'engine' | 'model' | 'costUsd'>): Promise<ChatMessage | null> {
+    const picture: ChatPicture = { id: crypto.randomUUID(), text, createdAt: Date.now(), ...source }
     const file = join(folder, pictureName(picture.id))
     await mkdir(folder, { recursive: true })
     await writeFile(`${file}.part`, jpeg)
@@ -209,6 +251,20 @@ export function registerPictures(
 
 /** A message without what is not part of the story: notes to the model, addresses of pictures. */
 const seen = (content: string): string => withoutComments(content).replace(/!\[[^\]]*\]\([^)]*\)/g, '').trim()
+
+/** A clean reference, preserving its aspect ratio and stripping card metadata. */
+function openRouterReference(file: string, plan: OpenRouterPicturePlan): Buffer {
+  const picture = nativeImage.createFromPath(file)
+  if (picture.isEmpty()) throw new Error("The character's avatar could not be read. Replace it on their card and try again.")
+  const size = picture.getSize()
+  const scale = Math.max(Math.min(1, 1536 / Math.max(size.width, size.height)), plan.minReferenceEdge / Math.min(size.width, size.height))
+  const width = Math.max(1, Math.ceil(size.width * scale))
+  const height = Math.max(1, Math.ceil(size.height * scale))
+  if (width * height > Math.min(plan.maxReferencePixels ?? 16_777_216, 16_777_216)) throw new Error('The avatar proportions do not fit this model. Use a less narrow avatar or another image model.')
+  const png = picture.resize({ width, height, quality: 'best' }).toPNG()
+  if (png.length > 10 * 1024 * 1024) throw new Error('The avatar is too large to send. Use a smaller picture on the card.')
+  return png
+}
 
 /** The picture of a card, whole, as large as it can be in the black frame NovelAI reads. Only pixels: not the card in the file. */
 function framed(file: string): Buffer {

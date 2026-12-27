@@ -56,6 +56,7 @@ const api: SillyApi = {
 
   pictures: {
     check: (token) => ipcRenderer.invoke(IPC.picturesCheck, token),
+    quote: (withCard) => ipcRenderer.invoke(IPC.picturesQuote, withCard),
     describe: (request) => ipcRenderer.invoke(IPC.picturesDescribe, request),
     draw: (request) => ipcRenderer.invoke(IPC.picturesDraw, request),
     remove: (messageId, pictureId) => ipcRenderer.invoke(IPC.picturesRemove, messageId, pictureId),

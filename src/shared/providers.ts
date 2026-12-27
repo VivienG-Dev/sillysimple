@@ -1,4 +1,4 @@
-import type { CloudProviderId, ConnectionSettings, PictureAccount, VoiceSettings } from './types'
+import type { CloudProviderId, ConnectionSettings, PictureAccount, PictureSettings, VoiceSettings } from './types'
 
 // The online services the app can talk to. All of them accept the OpenAI chat
 // format, so one client serves them all (src/core/providers); what differs
@@ -132,6 +132,25 @@ export const NOVELAI = {
   keyUrl: 'https://novelai.net/stories',
   keyPlaceholder: 'pst-…',
   keySlot: 'picture:novelai',
+}
+
+export const OPENROUTER_IMAGES = {
+  name: 'OpenRouter',
+  baseUrl: 'https://openrouter.ai/api/v1',
+  keyUrl: 'https://openrouter.ai/keys',
+  keyPlaceholder: 'sk-or-v1-…',
+  keySlot: 'picture:openrouter',
+}
+
+export function pictureService(engine: PictureSettings['engine']) {
+  return engine === 'openrouter' ? OPENROUTER_IMAGES : NOVELAI
+}
+
+/** Only settings that affect the current picture, not choices saved for another service. */
+export function pictureSelection(settings: PictureSettings): string {
+  return JSON.stringify(settings.engine === 'openrouter'
+    ? [settings.engine, settings.openrouterModel, settings.openrouterStyle]
+    : [settings.engine, settings.model])
 }
 
 /**
