@@ -11,13 +11,22 @@ What changes from one version of SillySimple to the next. The installers are on
 - **Pictures of the chat (beta).** *Draw*, under a reply, makes a picture of that moment with the
   character as on their card. The model says what there is to see, you change what you like, and
   what it costs is shown before anything is drawn. The pictures stay in the chat and are part of
-  backups. Choose NovelAI or OpenRouter with your own account. OpenRouter offers models that accept an avatar,
+  backups. Choose NovelAI, OpenRouter or NanoGPT with your own account. OpenRouter and NanoGPT offer models that accept an avatar,
   with realistic, anime or avatar-matched rendering, live price previews and reported costs saved with each image. Off until you
   turn it on: *Settings › Pictures*. The avatar guides appearance and art style; the chat supplies
   the current outfit, pose and scene. Cards without an avatar use their written description.
 - **NanoGPT.** One more online service, for the replies (*Settings › Connection › Online service*)
   and for pictures (*Settings › Pictures*), with your own key. Its models come in two lists,
   *Standard* and *Uncensored*, as NanoGPT sorts them itself.
+- **Models that draw.** OpenRouter and NanoGPT give their own lists, so their new models show up
+  by themselves. Some to start with:
+  - *NovelAI*: V4.5 Curated, the steadier one, and V4.5 Full, which knows more styles. Anime and
+    illustration.
+  - *OpenRouter*: Seedream 4.5, a starting point for realistic scenes.
+  - *NanoGPT*: Vidu Q2, for realistic pictures as well as anime.
+
+  Each service has its own content rules, and some models are not offered in every country: the
+  app then shows what the service answers.
 
 ## 0.1.8
 
