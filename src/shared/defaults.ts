@@ -68,7 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
     elevenlabsNarrator: null,
     serverNarrator: null,
   },
-  picture: { engine: 'off', model: 'curated', openrouterModel: 'bytedance-seed/seedream-4.5', openrouterStyle: 'avatar', nanogptModel: 'vidu-q2-reference', nanogptStyle: 'avatar' },
+  picture: { engine: 'off', model: 'curated', openrouterModel: 'bytedance-seed/seedream-4.5', openrouterStyle: 'avatar', nanogptModel: 'vidu-q2-reference', nanogptStyle: 'avatar', comfyUrl: 'http://127.0.0.1:8188', comfyStyle: 'realistic' },
   // On: a new version brings fixes, and the check sends nothing about the user (see updates.ts).
   updates: { check: true },
   personas: [{ id: 'default', name: 'You', description: '' }],

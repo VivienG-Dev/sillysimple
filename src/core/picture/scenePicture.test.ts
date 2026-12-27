@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PICTURE_TEXT_MAX, openRouterPicturePrompt, picturePrompt, pictureRequest, readPictureDescription, readPictureText } from './scenePicture'
+import { PICTURE_TEXT_MAX, comfyPicturePrompt, openRouterPicturePrompt, picturePrompt, pictureRequest, readPictureDescription, readPictureText } from './scenePicture'
 
 describe('what is to be drawn', () => {
   it('prepares natural prose for general image models without asking for manga tags', () => {
@@ -24,6 +24,41 @@ describe('what is to be drawn', () => {
     expect(openRouterPicturePrompt('A blue coat.', true, 'avatar')).toContain('Follow the art style of the avatar')
     expect(openRouterPicturePrompt('A blue coat.', false, 'anime')).not.toContain('attached avatar')
   })
+  describe('for the user\'s own ComfyUI', () => {
+    const lines = [{ name: 'Mina', content: '*She sits by the window.*' }]
+    const written = 'POSE: She sits on a wooden chair.\nHEAD:\nUpright and level, turned to the window.\nCLOTHES: unknown\nPLACE: A small kitchen.\n**LIGHT:** Soft morning light.\nCAMERA: Upper body, eye level.\n\nI hope this helps!'
+
+    it('asks for a detailed description that always says how the head is held', () => {
+      const [system, user] = pictureRequest({ name: 'Mina', description: 'Red hair.', withCard: true, prose: true, detailed: true, lines })
+      for (const label of ['POSE', 'HEAD', 'CLOTHES', 'PLACE', 'LIGHT', 'CAMERA']) expect(system!.content).toMatch(new RegExp(`^${label}: `, 'm'))
+      expect(system!.content).toContain('exactly six lines')
+      expect(system!.content).not.toMatch(/\{\{|^WHO:/m)
+      expect(user!.content).not.toContain('Red hair.')
+      const [alone] = pictureRequest({ name: 'Mina', description: 'Red hair.', withCard: false, detailed: true, lines })
+      expect(alone!.content).toContain('exactly seven lines')
+      expect(alone!.content).toMatch(/^WHO: a short description/m)
+    })
+
+    it('reads it, and says which clothes when the story does not', () => {
+      expect(readPictureDescription(written, true)).toBe('She sits on a wooden chair. Head: Upright and level, turned to the window. The same clothes as in the avatar. A small kitchen. Soft morning light. Upper body, eye level.')
+      expect(readPictureDescription(written, false)).not.toContain('avatar')
+      expect(readPictureDescription(`POSE: ${'She sits. '.repeat(150)}`, true)).toBe('')
+      expect(readPictureDescription(`POSE: ${'She sits. '.repeat(150)}`, true, 2400)).not.toBe('')
+    })
+
+    it('keeps who they are from the avatar, not how they hold their head', () => {
+      const prompt = comfyPicturePrompt('She stands in the rain. The same clothes as in the avatar.', true, 'realistic')
+      expect(prompt).toContain('exactly the same face')
+      expect(prompt).toContain('The head is upright and level')
+      expect(prompt).toContain('The same clothes as in <image1>.')
+      expect(prompt).toContain('realistic photograph')
+      const tilted = readPictureDescription('POSE: She sits.\nHEAD: Tilted to the left.', true)
+      expect(comfyPicturePrompt(tilted, true, 'avatar')).not.toContain('upright and level')
+      expect(comfyPicturePrompt('Her head rests on her hand.', true, 'avatar')).not.toContain('upright and level')
+      expect(comfyPicturePrompt('She stands.', false, 'anime')).not.toContain('<image1>')
+    })
+  })
+
   it('gives the model the character, what is known of the scene, and the last messages', () => {
     const [system, user] = pictureRequest({
       name: 'Mina',

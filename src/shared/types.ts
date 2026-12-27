@@ -605,12 +605,15 @@ export type PictureStyle = 'avatar' | 'realistic' | 'anime'
 
 export interface PictureSettings {
   /** What draws the pictures. `off`: nothing does, and nothing is sent anywhere. */
-  engine: 'off' | 'novelai' | 'openrouter' | 'nanogpt'
+  engine: 'off' | 'comfyui' | 'novelai' | 'openrouter' | 'nanogpt'
   model: PictureModel
   openrouterModel: string
   openrouterStyle: PictureStyle
   nanogptModel: string
   nanogptStyle: PictureStyle
+  /** Where the user's own ComfyUI answers. */
+  comfyUrl: string
+  comfyStyle: PictureStyle
 }
 
 /** What the NovelAI account has left to draw with. */
@@ -629,6 +632,7 @@ export interface PictureImageModel {
 
 export type PictureStatus =
   | { ok: true; engine: 'novelai'; account: PictureAccount }
+  | { ok: true; engine: 'comfyui'; /** The graphics card it draws with, when it says. */ device: string | null }
   | { ok: true; engine: 'openrouter' | 'nanogpt'; models: PictureImageModel[]; balanceUsd: number | null }
   | { ok: false; error: string }
 
@@ -636,7 +640,8 @@ export type PictureStatus =
 export interface PictureQuote {
   selection: string
   withCard: boolean
-  currency: 'anlas' | 'usd'
+  /** `none`: drawn by the user's own computer. */
+  currency: 'anlas' | 'usd' | 'none'
   amount: number | null
   balance: number | null
   detail: string

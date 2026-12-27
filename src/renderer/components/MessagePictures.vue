@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Download, LoaderCircle, RefreshCw, Trash2, X } from '@lucide/vue'
-import { pictureDestination, pictureRates } from '@shared/providers'
+import { pictureDestination, pictureRates, pictureTextMax } from '@shared/providers'
 import type { ChatPicture } from '@shared/types'
 
 // Under a message: the pictures drawn of it, and the panel that prepares one (what will be
@@ -10,7 +10,7 @@ const props = defineProps<{ messageId: string; name: string; pictures: ChatPictu
 
 const picturesStore = usePicturesStore()
 const settingsStore = useSettingsStore()
-const engine = computed(() => settingsStore.settings.picture.engine)
+const settings = computed(() => settingsStore.settings.picture)
 const { confirm } = useConfirm()
 const toast = useToast()
 
@@ -18,9 +18,10 @@ const draft = computed(() => (picturesStore.draft?.messageId === props.messageId
 const address = (picture: ChatPicture): string => `card://picture/${picture.id}`
 
 const price = computed(() => {
-  if (picturesStore.pricing) return 'Checking the price…'
+  if (picturesStore.pricing) return settings.value.engine === 'comfyui' ? 'Looking for ComfyUI…' : 'Checking the price…'
   const quote = draft.value?.quote
-  if (!quote) return 'Price not checked'
+  if (!quote) return settings.value.engine === 'comfyui' ? 'ComfyUI is not ready' : 'Price not checked'
+  if (quote.currency === 'none') return 'Free: drawn by your own computer'
   if (quote.currency === 'anlas') return `${quote.amount === 0 ? 'Included in your Opus plan' : `Costs about ${quote.amount} Anlas`} · ${quote.balance?.toLocaleString('en')} left`
   return `${quote.amount === null ? 'Variable price' : `Estimated $${quote.amount.toFixed(4).replace(/0+$/, '').replace(/\.$/, '')}`} per image${quote.balance === null ? '' : ` · $${quote.balance.toFixed(2)} available`}`
 })
@@ -82,8 +83,8 @@ async function remove(picture: ChatPicture): Promise<void> {
         <textarea
           v-model="draft.text"
           class="field"
-          rows="4"
-          maxlength="1200"
+          :rows="settings.engine === 'comfyui' ? 9 : 4"
+          :maxlength="pictureTextMax(settings.engine)"
           spellcheck="false"
           aria-label="What to draw"
           :placeholder="picturesStore.prose ? 'The character wears a blue coat and sits by the window, smiling as snow falls outside.' : draft.withCard ? 'blue coat, upper body, smile, snow, forest' : '1girl, red hair, green eyes, blue coat, upper body, smile, snow, forest'"
@@ -99,15 +100,15 @@ async function remove(picture: ChatPicture): Promise<void> {
         {{ draft.error }} <RouterLink v-if="draft.error.includes('Settings')" to="/settings/pictures">Open</RouterLink>
       </p>
       <p v-if="picturesStore.stale" class="error" role="alert">The image settings changed. Use Describe again before drawing.</p>
-      <p v-if="draft.quote?.currency === 'usd'" class="hint">
-        {{ draft.quote.detail }}
-        <a :href="pictureRates(engine)" target="_blank" rel="noreferrer">Model rates</a>
-        The description and avatar are sent to {{ pictureDestination(engine) }} when you press Draw.
+      <p v-if="draft.quote && draft.quote.currency !== 'anlas'" class="hint">
+        {{ draft.quote.detail }}<template v-if="draft.quote.currency === 'none'">.</template>
+        <a v-if="draft.quote.currency === 'usd'" :href="pictureRates(settings.engine)" target="_blank" rel="noreferrer">Model rates</a>
+        The description and avatar are sent to {{ pictureDestination(settings) }} when you press Draw.
       </p>
 
       <div v-if="draft.phase !== 'describing'" class="foot">
         <span class="price" :class="{ short: picturesStore.tooDear }">{{ picturesStore.tooDear ? `Not enough credits. ${price}` : price }}</span>
-        <button v-if="!draft.quote && !picturesStore.stale" type="button" class="btn btn-small" :disabled="picturesStore.pricing" @click="picturesStore.refreshPrice()">Check price</button>
+        <button v-if="!draft.quote && !picturesStore.stale" type="button" class="btn btn-small" :disabled="picturesStore.pricing" @click="picturesStore.refreshPrice()">{{ settings.engine === 'comfyui' ? 'Try again' : 'Check price' }}</button>
         <button type="button" class="btn btn-small" title="Have the model describe the scene again" :disabled="draft.phase === 'drawing'" @click="picturesStore.describeAgain()">
           <RefreshCw :size="13" />Describe again
         </button>

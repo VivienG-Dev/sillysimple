@@ -18,11 +18,13 @@ export const usePicturesStore = defineStore('pictures', () => {
   const chatStore = useChatStore()
   const toast = useToast()
   const enabled = computed(() => settingsStore.settings.picture.engine !== 'off')
-  const prose = computed(() => drawsFromProse(settingsStore.settings.picture.engine))
+  const prose = computed(() => drawsFromProse(settingsStore.settings.picture))
   const service = computed(() => pictureService(settingsStore.settings.picture.engine).name)
   const draft = ref<PictureDraft | null>(null)
   const pricing = ref(false)
   let priceVersion = 0
+  /** What the last check said, to take it away once a new one goes well. */
+  let priceError = ''
   const stale = computed(() => !!draft.value && draft.value.selection !== pictureSelection(settingsStore.settings.picture))
   const tooDear = computed(() => {
     const quote = draft.value?.quote
@@ -59,8 +61,11 @@ export const usePicturesStore = defineStore('pictures', () => {
     try {
       const outcome = await window.api.pictures.quote(asked.withCard)
       if (draft.value?.requestId !== asked.requestId || version !== priceVersion) return
-      if (!outcome.ok) draft.value.error = outcome.error
-      else if (outcome.quote.selection === asked.selection) draft.value.quote = outcome.quote
+      if (!outcome.ok) draft.value.error = priceError = outcome.error
+      else if (outcome.quote.selection === asked.selection) {
+        draft.value.quote = outcome.quote
+        if (draft.value.error === priceError) draft.value.error = ''
+      }
       else draft.value.error = 'The image settings changed. Use Describe again to prepare the new picture.'
     } catch {
       if (draft.value?.requestId === asked.requestId && version === priceVersion) draft.value.error = 'The price could not be checked. Try Check price again.'

@@ -65,9 +65,9 @@ const voiceLeaves = computed(() => {
 
 /** The chosen image service receives the scene description and avatar. */
 const picturesLeave = computed(() => {
-  const engine = settingsStore.settings.picture.engine
-  if (engine === 'off') return ''
-  const destination = pictureDestination(engine)
+  const { picture } = settingsStore.settings
+  if (picture.engine === 'off') return ''
+  const destination = pictureDestination(picture)
   return `To draw a picture, the description you see and the character's avatar are sent to ${destination}, only when you press Draw. You choose this in Settings > Pictures.`
 })
 

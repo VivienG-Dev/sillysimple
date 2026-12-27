@@ -1,6 +1,6 @@
 <script setup lang="ts">
-import { Check, ExternalLink, ImageOff, Images, Lock, Palette, Camera } from '@lucide/vue'
-import { drawsFromProse, pictureCost, pictureDestination, pictureModel, pictureRates, pictureService } from '@shared/providers'
+import { Check, ExternalLink, ImageOff, Images, Monitor, Lock, Palette, Camera } from '@lucide/vue'
+import { comfyAddress, paidInDollars, pictureCost, pictureDestination, pictureModel, pictureRates, pictureService } from '@shared/providers'
 import type { KeysStatus, PictureModel, PictureSettings, PictureStatus, PictureStyle, PictureQuote } from '@shared/types'
 
 const settingsStore = useSettingsStore()
@@ -18,16 +18,18 @@ let priceVersion = 0
 const connected = computed(() => status.value?.ok && status.value.engine === picture.value.engine)
 const account = computed(() => status.value?.ok && status.value.engine === 'novelai' ? status.value.account : null)
 /** OpenRouter and NanoGPT: a list of models, a rendering, a price in dollars. */
-const choosesModel = computed(() => drawsFromProse(picture.value.engine))
+const choosesModel = computed(() => paidInDollars(picture.value.engine))
+const local = computed(() => picture.value.engine === 'comfyui')
+const device = computed(() => status.value?.ok && status.value.engine === 'comfyui' ? status.value : null)
 const imageModel = computed(() => pictureModel(picture.value))
-const imageModels = computed(() => status.value?.ok && status.value.engine !== 'novelai' ? status.value.models : [])
+const imageModels = computed(() => status.value?.ok && 'models' in status.value ? status.value.models : [])
 const standardModels = computed(() => imageModels.value.filter((item) => !item.uncensored))
 const uncensoredModels = computed(() => imageModels.value.filter((item) => item.uncensored))
 const left = computed(() => account.value ? Math.floor(account.value.anlas / pictureCost(account.value, true)) : 0)
 
 async function check(): Promise<void> {
   const token = typedKey.value.trim()
-  if (!token && !hasSavedKey.value) return
+  if (!token && !hasSavedKey.value && !local.value) return
   const version = ++checkVersion
   const engine = picture.value.engine
   const slot = service.value.keySlot
@@ -40,7 +42,7 @@ async function check(): Promise<void> {
       keys.value = await window.api.keys.set(slot, token)
       typedKey.value = ''
     }
-    if (result.ok && result.engine !== 'novelai') await loadPrice()
+    if (result.ok && 'models' in result) await loadPrice()
   } catch {
     if (version === checkVersion) status.value = { ok: false, error: 'Could not check the connection. Try again.' }
   } finally {
@@ -85,12 +87,25 @@ async function choose(engine: PictureSettings['engine']): Promise<void> {
   if (engine !== 'off') await check()
 }
 
+/** The address of ComfyUI, as it is being typed. Saved when it is checked. */
+const address = ref(picture.value.comfyUrl)
+async function checkAddress(): Promise<void> {
+  const whole = comfyAddress(address.value)
+  if (!whole) {
+    status.value = { ok: false, error: 'This is not an address. It looks like 192.168.1.20:8188.' }
+    return
+  }
+  address.value = whole
+  await settingsStore.update({ picture: { comfyUrl: whole } })
+  await check()
+}
+
 const models: { value: PictureModel; label: string }[] = [{ value: 'curated', label: 'Curated' }, { value: 'full', label: 'Full' }]
 const model = computed({ get: () => picture.value.model, set: (value) => void settingsStore.update({ picture: { model: value } }) })
 const styles: { value: PictureStyle; label: string }[] = [{ value: 'avatar', label: 'Like the avatar' }, { value: 'realistic', label: 'Realistic' }, { value: 'anime', label: 'Anime' }]
 const style = computed({ 
-  get: () => picture.value.engine === 'nanogpt' ? picture.value.nanogptStyle : picture.value.openrouterStyle,
-  set: (value) => void settingsStore.update({ picture: picture.value.engine === 'nanogpt' ? { nanogptStyle: value } : { openrouterStyle: value } }),
+  get: () => local.value ? picture.value.comfyStyle : picture.value.engine === 'nanogpt' ? picture.value.nanogptStyle : picture.value.openrouterStyle,
+  set: (value) => void settingsStore.update({ picture: local.value ? { comfyStyle: value } : picture.value.engine === 'nanogpt' ? { nanogptStyle: value } : { openrouterStyle: value } }),
  })
 async function chooseModel(event: Event): Promise<void> {
   const id = (event.target as HTMLSelectElement).value
@@ -126,6 +141,12 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
           <span class="radio" /><span class="icon"><ImageOff :size="18" /></span>
           <span class="option-text"><span class="option-title">No pictures</span><span class="option-description">Nothing is drawn, and nothing is sent anywhere.</span></span>
         </label>
+        <label class="option" :class="{ selected: local }">
+          <input type="radio" class="sr-only" name="picture" :checked="local" @change="choose('comfyui')" />
+          <span class="radio" /><span class="icon"><Monitor :size="18" /></span>
+          <span class="option-text"><span class="option-title">ComfyUI</span><span class="option-description">Free, on this computer or another one of yours with a good graphics card. For those who already use ComfyUI.</span></span>
+          <span v-if="local && connected" class="pill ok"><Check :size="13" />Connected</span>
+        </label>
         <label class="option" :class="{ selected: picture.engine === 'novelai' }">
           <input type="radio" class="sr-only" name="picture" :checked="picture.engine === 'novelai'" @change="choose('novelai')" />
           <span class="radio" /><span class="icon"><Palette :size="18" /></span>
@@ -147,26 +168,44 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
       </div>
 
       <template v-if="picture.engine !== 'off'">
-        <div class="details">
+        <div v-if="local" class="details">
+          <p class="hint">
+            The app draws with <strong>Qwen-Image-2.1 Turbo</strong>. In ComfyUI, open the template <strong>Qwen Image 2.1 Turbo: Image Edit</strong> once to download its files. If ComfyUI is on another computer, start it with <strong>--listen</strong>, on your home network only: it has no password.
+            <a :href="service.keyUrl" target="_blank" rel="noreferrer">Guide<ExternalLink :size="12" /></a>
+          </p>
+          <div class="address">
+            <input v-model="address" class="field mono" type="text" spellcheck="false" aria-label="Address of ComfyUI" placeholder="192.168.1.20:8188" @keydown.enter="checkAddress" />
+            <button type="button" class="btn" :disabled="checking" @click="checkAddress">Connect</button>
+          </div>
+        </div>
+        <div v-else class="details">
           <p v-if="picture.engine === 'novelai'" class="hint">On NovelAI's stories page, open the settings, then <strong>Account → Get Persistent API Token</strong>. A new token replaces the one before.</p>
           <p v-else class="hint">Create {{ picture.engine === 'openrouter' ? 'an' : 'a' }} {{ service.name }} API key and add credits to your account. You can paste the same key you use for chat; this copy is saved separately for pictures.</p>
           <p class="hint"><a :href="service.keyUrl" target="_blank" rel="noreferrer">Open {{ service.name }}<ExternalLink :size="12" /></a></p>
           <ApiKeyField v-model="typedKey" :saved="hasSavedKey" :persistent="keys.persistent" :checking="checking" :placeholder="service.keyPlaceholder" @check="check" @remove="removeKey" />
         </div>
-        <p v-if="!keys.persistent" class="notice">This computer has no secure place to keep keys, so yours is only kept until you quit the app.</p>
+        <p v-if="!keys.persistent && !local" class="notice">This computer has no secure place to keep keys, so yours is only kept until you quit the app.</p>
         <div aria-live="polite">
           <p v-if="checking" class="notice">Asking {{ service.name }}…</p>
           <p v-else-if="status && !status.ok" class="notice error">{{ status.error }} <button type="button" class="link" @click="check">Try again</button></p>
+          <p v-else-if="device" class="notice">Ready to draw{{ device.device ? ` with ${device.device}` : '' }}. The first picture takes longer: ComfyUI loads the model.</p>
           <p v-else-if="account" class="notice">
             {{ account.anlas.toLocaleString('en') }} Anlas left: about {{ left.toLocaleString('en') }} pictures with an avatar.
             {{ account.opus ? 'With Opus, about 5 Anlas per picture for the reference.' : 'Without Opus, about 25 Anlas per picture.' }}
           </p>
-          <p v-else-if="status?.ok && status.engine !== 'novelai'" class="notice">
+          <p v-else-if="status?.ok && 'models' in status" class="notice">
             {{ status.balanceUsd === null ? 'Connected. The remaining budget is not available for this key.' : `$${status.balanceUsd.toFixed(2)} available ${status.engine === 'openrouter' ? 'within your account and key budget' : 'on your account'}.` }}
           </p>
         </div>
-        <p class="privacy leaves"><Lock :size="13" />The description and avatar are sent to {{ pictureDestination(picture.engine) }} when you press Draw. The chat itself is not.</p>
+        <p class="privacy leaves"><Lock :size="13" />The description and avatar are sent to {{ pictureDestination(picture) }} when you press Draw. The chat itself is not.</p>
       </template>
+    </section>
+
+    <section v-if="local" class="card">
+      <div class="setting style-setting">
+        <div class="setting-text"><span class="setting-title">Rendering</span><span class="hint">Qwen is at its best with realistic pictures. The avatar guides the character's features, and the picture has the same shape.</span></div>
+        <SegmentedControl v-model="style" :options="styles" label="Picture rendering" />
+      </div>
     </section>
 
     <section v-if="picture.engine === 'novelai'" class="card">
@@ -382,5 +421,7 @@ header p {
 
 <style scoped>
 .style-setting { flex-wrap: wrap; }
+.address { display: flex; gap: 10px; }
+.address .field { flex: 1; }
 select { width: 100%; }
 </style>

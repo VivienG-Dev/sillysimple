@@ -210,10 +210,21 @@ NovelAI V4.5 uses tags and a character-and-style reference. OpenRouter uses its 
 Images API, natural English descriptions and an avatar reference, with a choice of
 avatar-matched, realistic or anime rendering. Its model list comes from the live catalog,
 filtered for text-and-image input and raster image output. Seedream 4.5 is the initial
-choice; models and prices may change. The local generator connection is not implemented yet.
+choice; models and prices may change.
 
 NanoGPT (`src/main/nanogptPictures.ts`) works the same way, with its own catalog, prices and
 balance. Vidu Q2 Reference is the initial choice; it needs an avatar.
+
+ComfyUI (`src/main/comfyPictures.ts`) is the user's own, on this computer or another one of
+theirs, with no key and nothing to pay. The app finds the files of Qwen-Image-2.1 Turbo there,
+sends the avatar and a recipe (ComfyUI's own template, without its prompt enhancer), then asks
+until the picture is done. The picture has the shape of the avatar, at about a megapixel.
+The chat model writes a longer description for it (pose, head, clothes, place, light, camera):
+Qwen retouches the avatar, and keeps of it whatever the description leaves out.
+
+The chat model writes keywords for NovelAI and for models trained on tags (Pony, Illustrious,
+Animagine…, known by their name: `TAG_MODELS` in `src/shared/providers.ts`), sentences for the
+others.
 
 Image keys are encrypted in separate slots (`picture:novelai`, `picture:openrouter`,
 `picture:nanogpt`).

@@ -6,21 +6,25 @@ import { withoutComments } from '@core/prompt/comments'
 import {
   AVOID,
   PICTURE_LINES,
+  PICTURE_DETAIL_TOKENS,
+  PICTURE_PROSE_TOKENS,
   PICTURE_REPLY_TOKENS,
   PICTURE_TEMPERATURE,
-  PICTURE_TEXT_MAX,
   picturePrompt,
   pictureRequest,
   readPictureText,
   readPictureDescription,
   openRouterPicturePrompt,
+  comfyPicturePrompt,
+  tagPicturePrompt,
 } from '@core/picture/scenePicture'
 import { activePersona } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { drawsFromProse, pictureCost, pictureModel, pictureSelection, pictureService } from '@shared/providers'
-import type { ChatMessage, ChatPicture, DrawOutcome, PictureAccount, PictureDescription, PictureQuote, PictureQuoteOutcome, PictureStatus, WriteCharacterOutcome } from '@shared/types'
+import { comfyAddress, drawsFromProse, pictureCost, pictureModel, pictureSelection, pictureService, pictureTextMax } from '@shared/providers'
+import type { ChatMessage, ChatPicture, DrawOutcome, PictureAccount, PictureDescription, PictureQuote, PictureQuoteOutcome, PictureSettings, PictureStatus, PictureStyle, WriteCharacterOutcome } from '@shared/types'
 import { getCharacter, portraitFile } from './characters'
 import type { ChatDatabase } from './chatDatabase'
+import { comfyReferenceSize, drawComfyPicture, findComfyFiles, readComfyDevice } from './comfyPictures'
 import type { KeyStore } from './keyStore'
 import { drawNanoGptPicture, listNanoGptModels, planNanoGptImage, readNanoGptBalance } from './nanogptPictures'
 import { drawPicture, readAccount, REFERENCE_SIZE } from './novelai'
@@ -28,7 +32,7 @@ import { drawOpenRouterPicture, listImageModels, planImage, readImageBudget, typ
 import { getSettings } from './settings'
 import { isPictureId, pictureName, PICTURES } from './userData'
 
-// Pictures of the chat, drawn by an online service when the user asks for one:
+// Pictures of the chat, drawn by an online service or the user's ComfyUI when they ask for one:
 //   1. describe: the chat model says what there is to see, and the user reads it
 //   2. draw: the selected service draws it, from those words and the character's avatar
 // A picture belongs to a message. Its file is in the `pictures` folder of the app's data.
@@ -73,6 +77,11 @@ export function registerPictures(
     try {
       const { picture } = await getSettings()
       if (picture.engine === 'off') return { ok: false, error: 'Pictures are turned off in Settings > Pictures.' }
+      if (picture.engine === 'comfyui') {
+        const address = comfyOf(picture.comfyUrl)
+        const [device] = await Promise.all([readComfyDevice(address), findComfyFiles(address)])
+        return { ok: true, engine: 'comfyui', device }
+      }
       const service = pictureService(picture.engine)
       const token = String(typed ?? '').trim() || (await keys.get(service.keySlot))
       if (!token) return { ok: false, error: `There is no ${service.name} key yet. Add one in Settings > Pictures.` }
@@ -94,10 +103,15 @@ export function registerPictures(
     try {
       const { picture } = await getSettings()
       if (picture.engine === 'off') throw new Error('Pictures are turned off in Settings > Pictures.')
+      const common = { selection: pictureSelection(picture), withCard: Boolean(withCard) }
+      if (picture.engine === 'comfyui') {
+        // Nothing to pay, but better known now than after pressing Draw: does it answer, with the model?
+        await findComfyFiles(comfyOf(picture.comfyUrl))
+        return { ok: true, quote: { ...common, currency: 'none', amount: 0, balance: null, detail: 'Qwen-Image-2.1 Turbo' } }
+      }
       const service = pictureService(picture.engine)
       const token = await keys.get(service.keySlot)
       if (!token) throw new Error(`There is no ${service.name} key yet. Add one in Settings > Pictures.`)
-      const common = { selection: pictureSelection(picture), withCard: Boolean(withCard) }
       if (picture.engine === 'openrouter') {
         const [plan, balance] = await Promise.all([planImage(picture.openrouterModel, common.withCard), readImageBudget(token)])
         return { ok: true, quote: { ...common, currency: 'usd', amount: plan.costUsd, balance, detail: plan.detail } }
@@ -125,7 +139,8 @@ export function registerPictures(
     const settings = await getSettings()
     const persona = activePersona(settings)
     const selection = pictureSelection(settings.picture)
-    const prose = drawsFromProse(settings.picture.engine)
+    const prose = drawsFromProse(settings.picture)
+    const detailed = settings.picture.engine === 'comfyui'
     const names = new Map<string, string>()
     for (const { characterId } of chat.members) names.set(characterId, (await getCharacter(characterId))?.name ?? '')
     const nameOf = (message: ChatMessage): string =>
@@ -137,16 +152,17 @@ export function registerPictures(
         description: character.description,
         withCard,
         prose,
+        detailed,
         // Noted after the latest reply: an older message may have been somewhere else, dressed otherwise.
         outfit: last ? chat.outfits?.[character.id] : null,
         place: last ? chat.place : null,
         lines: history.slice(-PICTURE_LINES).map((message) => ({ name: nameOf(message), content: seen(message.content) })),
       }),
-      maxTokens: prose ? 360 : PICTURE_REPLY_TOKENS,
+      maxTokens: detailed ? PICTURE_DETAIL_TOKENS : prose ? PICTURE_PROSE_TOKENS : PICTURE_REPLY_TOKENS,
       temperature: PICTURE_TEMPERATURE,
       what: 'what to draw',
     })
-    const text = prose ? readPictureDescription(written.text, withCard) : readPictureText(written.text, character.name, withCard)
+    const text = prose ? readPictureDescription(written.text, withCard, pictureTextMax(settings.picture.engine)) : readPictureText(written.text, character.name, withCard)
     if (written.status === 'done' && !text) {
       return { status: 'error', text: '', withCard, selection, error: 'The model did not manage to say what to draw. Try again, or write it yourself.' }
     }
@@ -159,18 +175,19 @@ export function registerPictures(
   ipcMain.handle(IPC.picturesDraw, async (_event, request: { chatId: string; messageId: string; text: string; quote?: PictureQuote }): Promise<DrawOutcome> => {
     const fail = (error: string): DrawOutcome => ({ status: 'error', error })
     if (drawing) return fail('A picture is already being drawn.')
-    const text = String(request.text ?? '').trim().slice(0, PICTURE_TEXT_MAX)
-    if (!text) return fail('Say what to draw first.')
+    const written = String(request.text ?? '').trim()
+    if (!written) return fail('Say what to draw first.')
 
     drawing = true
     const startedAt = Date.now()
     try {
       const { picture: settings } = await getSettings()
       if (settings.engine === 'off') return fail('Pictures are turned off in Settings > Pictures.')
+      const text = written.slice(0, pictureTextMax(settings.engine))
       const service = pictureService(settings.engine)
       if (request.quote && request.quote.selection !== pictureSelection(settings)) return fail('The image settings changed. Close Draw and open it again to review the new description and price.')
-      const token = await keys.get(service.keySlot)
-      if (!token) return fail(`There is no ${service.name} key yet. Add one in Settings > Pictures.`)
+      const token = settings.engine === 'comfyui' ? '' : ((await keys.get(service.keySlot)) ?? '')
+      if (!token && settings.engine !== 'comfyui') return fail(`There is no ${service.name} key yet. Add one in Settings > Pictures.`)
 
       const { character } = await momentOf(String(request.chatId), String(request.messageId))
       const card = await portraitFile(character.id)
@@ -178,13 +195,16 @@ export function registerPictures(
       let bytes: Buffer
       let left: PictureAccount | null = null
       let costUsd: number | undefined
-      if (settings.engine === 'openrouter') {
+      if (settings.engine === 'comfyui') {
+        const reference = card ? comfyReference(card) : undefined
+        bytes = await drawComfyPicture(comfyOf(settings.comfyUrl), { prompt: comfyPicturePrompt(text, Boolean(reference), settings.comfyStyle), ...(reference && { reference }) })
+      } else if (settings.engine === 'openrouter') {
         if (!request.quote || request.quote.currency !== 'usd') return fail('Review the OpenRouter price before drawing. Close Draw and open it again.')
         const [plan, balance] = await Promise.all([planImage(settings.openrouterModel, Boolean(card)), readImageBudget(token)])
         if (request.quote.amount !== null && (plan.costUsd === null || plan.costUsd > request.quote.amount + 0.000001)) return fail('The image price changed. Close Draw and open it again to review the new price.')
         if (balance !== null && (balance <= 0 || (plan.costUsd !== null && balance < plan.costUsd))) return fail('Not enough OpenRouter credits or key budget. Check your OpenRouter account.')
         const reference = card ? openRouterReference(card, plan) : undefined
-        const result = await drawOpenRouterPicture(token, { plan, prompt: openRouterPicturePrompt(text, Boolean(reference), settings.openrouterStyle), ...(reference && { reference }) })
+        const result = await drawOpenRouterPicture(token, { plan, prompt: servicePrompt(settings, text, Boolean(reference), settings.openrouterStyle), ...(reference && { reference }) })
         bytes = result.image
         costUsd = result.costUsd
       } else if (settings.engine === 'nanogpt') {
@@ -193,7 +213,7 @@ export function registerPictures(
         if (request.quote.amount !== null && (plan.costUsd === null || plan.costUsd > request.quote.amount + 0.000001)) return fail('The image price changed. Close Draw and open it again to review the new price.')
         if (balance <= 0 || (plan.costUsd !== null && balance < plan.costUsd)) return fail('There is not enough left on your NanoGPT account for this picture.')
         const reference = card ? nanoGptReference(card) : undefined
-        const result = await drawNanoGptPicture(token, { plan, prompt: openRouterPicturePrompt(text, Boolean(reference), settings.nanogptStyle), ...(reference && { reference }) })
+        const result = await drawNanoGptPicture(token, { plan, prompt: servicePrompt(settings, text, Boolean(reference), settings.nanogptStyle), ...(reference && { reference }) })
         bytes = result.image
         costUsd = result.costUsd
       } else {
@@ -293,6 +313,24 @@ function nanoGptReference(file: string): { bytes: Buffer; mime: string } {
   const small = picture.resize({ width: Math.max(1, Math.round(size.width * scale)), height: Math.max(1, Math.round(size.height * scale)), quality: 'best' })
   const png = small.toPNG()
   return png.length <= 2_900_000 ? { bytes: png, mime: 'image/png' } : { bytes: small.toJPEG(JPEG_QUALITY), mime: 'image/jpeg' }
+}
+
+/** Sentences or keywords, as the model of the service was trained on. */
+function servicePrompt(settings: PictureSettings, text: string, withCard: boolean, style: PictureStyle): string {
+  return drawsFromProse(settings) ? openRouterPicturePrompt(text, withCard, style) : tagPicturePrompt(text, style)
+}
+
+function comfyOf(typed: string): string {
+  const address = comfyAddress(typed)
+  if (!address) throw new Error('The address of ComfyUI is not valid. Check it in Settings > Pictures.')
+  return address
+}
+
+/** The avatar for ComfyUI: only its pixels, in its own shape. The picture that comes back has the same. */
+function comfyReference(file: string): Buffer {
+  const picture = nativeImage.createFromPath(file)
+  if (picture.isEmpty()) throw new Error("The character's avatar could not be read. Replace it on their card and try again.")
+  return picture.resize({ ...comfyReferenceSize(picture.getSize()), quality: 'best' }).toPNG()
 }
 
 /** The picture of a card, whole, as large as it can be in the black frame NovelAI reads. Only pixels: not the card in the file. */

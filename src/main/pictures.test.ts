@@ -5,13 +5,14 @@ import { ipcMain, nativeImage } from 'electron'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { pictureSelection } from '@shared/providers'
+import { drawsFromProse, pictureSelection } from '@shared/providers'
 import { openChatDatabase, type ChatDatabase } from './chatDatabase'
 import { portraitFile } from './characters'
 import type { KeyStore } from './keyStore'
 import { drawPicture, readAccount } from './novelai'
 import { registerPictures, type Pictures } from './pictures'
 import { getSettings } from './settings'
+import { drawComfyPicture, findComfyFiles, readComfyDevice } from './comfyPictures'
 import { drawNanoGptPicture, planNanoGptImage, readNanoGptBalance } from './nanogptPictures'
 import { drawOpenRouterPicture, listImageModels, planImage, readImageBudget } from './openrouterPictures'
 
@@ -29,6 +30,7 @@ vi.mock('./characters', () => ({
 vi.mock('./settings', () => ({
   getSettings: vi.fn(),
 }))
+vi.mock('./comfyPictures', async (original) => ({ ...(await original<typeof import('./comfyPictures')>()), drawComfyPicture: vi.fn(), findComfyFiles: vi.fn(), readComfyDevice: vi.fn() }))
 vi.mock('./nanogptPictures', () => ({ drawNanoGptPicture: vi.fn(), listNanoGptModels: vi.fn(), planNanoGptImage: vi.fn(), readNanoGptBalance: vi.fn() }))
 vi.mock('./openrouterPictures', () => ({ drawOpenRouterPicture: vi.fn(), listImageModels: vi.fn(), planImage: vi.fn(), readImageBudget: vi.fn() }))
 vi.mock('./novelai', () => ({
@@ -190,6 +192,55 @@ describe('pictures of a chat with an avatar', () => {
     expect(await handler(IPC.picturesDraw)(event, { ...request, quote: (quoted as { quote: object }).quote })).toMatchObject({ status: 'done', costUsd: 0.03 })
     expect(drawNanoGptPicture).toHaveBeenCalledWith('test-token', expect.objectContaining({ reference: { bytes: Buffer.from('light avatar'), mime: 'image/jpeg' }, prompt: expect.stringContaining('anime illustration') }))
     expect(db.getMessages(chatId)[0]!.pictures!.at(-1)).toMatchObject({ engine: 'nanogpt', model: 'vendor/portrait', costUsd: 0.03 })
+  })
+
+  it('writes keywords for a model of a service that was trained on them', async () => {
+    const settings = { ...DEFAULT_SETTINGS, picture: { ...DEFAULT_SETTINGS.picture, engine: 'nanogpt' as const, nanogptModel: 'wai-illustrious-xl' } }
+    vi.mocked(getSettings).mockResolvedValue(settings)
+    vi.mocked(readNanoGptBalance).mockResolvedValue(5)
+    vi.mocked(planNanoGptImage).mockResolvedValue({ model: 'wai-illustrious-xl', parameters: {}, costUsd: 0.01, detail: 'NanoGPT' })
+    vi.mocked(nativeImage.createFromPath).mockReturnValue({ isEmpty: () => false, getSize: () => ({ width: 400, height: 600 }), resize: () => ({ toPNG: () => Buffer.from('avatar') }) } as unknown as Electron.NativeImage)
+    vi.mocked(nativeImage.createFromBuffer).mockReturnValue({ isEmpty: () => false, toJPEG: () => Buffer.from('jpeg output') } as unknown as Electron.NativeImage)
+    vi.mocked(drawNanoGptPicture).mockResolvedValue({ image: Buffer.from('generated image') })
+    const described = (await handler(IPC.picturesDescribe)(event, { chatId, messageId: 'reply', requestId: 'describe' })) as { text: string }
+    expect(described.text).toBe('blue coat, walking, snow')
+    const { quote } = (await handler(IPC.picturesQuote)(event, true)) as { quote: object }
+    await handler(IPC.picturesDraw)(event, { chatId, messageId: 'reply', text: described.text, quote })
+    expect(vi.mocked(drawNanoGptPicture).mock.calls[0]![1].prompt).toBe('blue coat, walking, snow, solo, masterpiece, best quality')
+  })
+
+  it('knows which models read keywords', () => {
+    const reads = (engine: 'novelai' | 'comfyui' | 'nanogpt' | 'openrouter', model = ''): boolean =>
+      drawsFromProse({ ...DEFAULT_SETTINGS.picture, engine, nanogptModel: model, openrouterModel: model })
+    expect(reads('novelai')).toBe(false)
+    expect(reads('comfyui')).toBe(true)
+    for (const model of ['pony-diffusion-v6', 'cyberrealistic-pony', 'noobai-xl', 'animagine-xl-4', 'circlestone/anima']) expect(reads('nanogpt', model)).toBe(false)
+    for (const model of ['vidu-q2-reference', 'bytedance-seed/seedream-4.5', 'qwen-image-3', 'wan-2.2', 'vendor/animate-x']) expect(reads('openrouter', model)).toBe(true)
+  })
+
+  it('draws with the user\'s ComfyUI, without a key or a price', async () => {
+    const settings = { ...DEFAULT_SETTINGS, picture: { ...DEFAULT_SETTINGS.picture, engine: 'comfyui' as const, comfyUrl: '192.168.1.20:8188' } }
+    vi.mocked(getSettings).mockResolvedValue(settings)
+    vi.mocked(findComfyFiles).mockResolvedValue({ model: 'm', encoder: 'e', vae: 'v' })
+    vi.mocked(readComfyDevice).mockResolvedValue('RTX 5070 Ti')
+    const resize = vi.fn(() => ({ toPNG: () => Buffer.from('avatar pixels') }))
+    vi.mocked(nativeImage.createFromPath).mockReturnValue({ isEmpty: () => false, getSize: () => ({ width: 400, height: 600 }), resize } as unknown as Electron.NativeImage)
+    vi.mocked(nativeImage.createFromBuffer).mockReturnValue({ isEmpty: () => false, toJPEG: () => Buffer.from('jpeg output') } as unknown as Electron.NativeImage)
+    vi.mocked(drawComfyPicture).mockResolvedValue(Buffer.from('generated image'))
+
+    expect(await handler(IPC.picturesCheck)(event)).toEqual({ ok: true, engine: 'comfyui', device: 'RTX 5070 Ti' })
+    const quoted = (await handler(IPC.picturesQuote)(event, true)) as { quote: object }
+    expect(quoted).toMatchObject({ ok: true, quote: { currency: 'none', amount: 0, balance: null } })
+    const result = await handler(IPC.picturesDraw)(event, { chatId, messageId: 'reply', text: 'She sits beside a window.', quote: quoted.quote })
+    expect(result).toMatchObject({ status: 'done', account: null })
+    expect(resize).toHaveBeenCalledWith({ width: 832, height: 1248, quality: 'best' })
+    ask.mockResolvedValue({ status: 'done', text: `POSE: ${'She sits. '.repeat(150)}\nHEAD: Level.` })
+    const described = await handler(IPC.picturesDescribe)(event, { chatId, messageId: 'reply', requestId: 'describe' })
+    expect(described).toMatchObject({ status: 'done', text: expect.stringContaining('Level.') })
+    expect(ask.mock.calls[0]![2]).toMatchObject({ maxTokens: 800, messages: [{ content: expect.stringContaining('HEAD: ') }, {}] })
+    expect(drawComfyPicture).toHaveBeenCalledWith('http://192.168.1.20:8188', { prompt: expect.stringContaining('realistic photograph'), reference: Buffer.from('avatar pixels') })
+    expect(keys.get).not.toHaveBeenCalled()
+    expect(db.getMessages(chatId)[0]!.pictures!.at(-1)).toMatchObject({ engine: 'comfyui', model: 'qwen-image-2.1-turbo' })
   })
 
   it('sends avatar pixels to OpenRouter and persists the image, model and reported cost', async () => {

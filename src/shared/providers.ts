@@ -158,19 +158,62 @@ export const NANOGPT_IMAGES = {
   keySlot: 'picture:nanogpt',
 }
 
+/** The user's own ComfyUI: no account and no key. */
+export const COMFYUI = {
+  name: 'ComfyUI',
+  baseUrl: '',
+  keyUrl: 'https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1',
+  keyPlaceholder: '',
+  keySlot: '',
+}
+
+/** The model the app has ComfyUI draw with (see src/main/comfyPictures.ts). */
+export const COMFY_MODEL = 'qwen-image-2.1-turbo'
+
+/** The address of ComfyUI as it was typed ("192.168.1.20:8188"), made whole. Null when it is not one. */
+export function comfyAddress(typed: string): string | null {
+  const text = typed.trim()
+  try {
+    const url = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`)
+    if (!/^https?:$/.test(url.protocol)) return null
+    return url.origin + url.pathname.replace(/\/+$/, '')
+  } catch {
+    return null
+  }
+}
+
 export function pictureService(engine: PictureSettings['engine']) {
+  if (engine === 'comfyui') return COMFYUI
   if (engine === 'openrouter') return OPENROUTER_IMAGES
   return engine === 'nanogpt' ? NANOGPT_IMAGES : NOVELAI
 }
 
-/** OpenRouter and NanoGPT read sentences and are paid in dollars; NovelAI reads tags and is paid in Anlas. */
-export function drawsFromProse(engine: PictureSettings['engine']): boolean {
+/**
+ * Families of models trained on tags ("1girl, blue coat, snow"), known by their name in a
+ * catalog: the anime ones made from SDXL, and those of the Danbooru kind. Catalogs do not say it.
+ */
+const TAG_MODELS = /(?:^|[^a-z])(?:pony|illustrious|noob-?ai|animagine|anima|novelai|nai-diffusion|wai|hassaku|autismmix|counterfeit|anything-?v\d)(?![a-z])/i
+
+/** Whether the model in use reads sentences. NovelAI and the models trained on tags are given keywords. */
+export function drawsFromProse(settings: PictureSettings): boolean {
+  if (settings.engine === 'comfyui') return true
+  return paidInDollars(settings.engine) && !TAG_MODELS.test(pictureModel(settings))
+}
+
+/** How long the description of a picture can be. The user's own ComfyUI is given a detailed one. */
+export function pictureTextMax(engine: PictureSettings['engine']): number {
+  return engine === 'comfyui' ? 2400 : 1200
+}
+
+/** The services with a catalog of models, paid in dollars. NovelAI is paid in Anlas, ComfyUI is the user's. */
+export function paidInDollars(engine: PictureSettings['engine']): boolean {
   return engine === 'openrouter' || engine === 'nanogpt'
 }
 
 /** Who receives the description and the avatar, in words. */
-export function pictureDestination(engine: PictureSettings['engine']): string {
-  return `${pictureService(engine).name}${drawsFromProse(engine) ? ' and its selected provider' : ''}`
+export function pictureDestination(settings: PictureSettings): string {
+  if (settings.engine === 'comfyui') return isLocalAddress(settings.comfyUrl) ? 'ComfyUI on this computer' : `your ComfyUI at ${settings.comfyUrl.replace(/^https?:\/\//, '')}`
+  return `${pictureService(settings.engine).name}${paidInDollars(settings.engine) ? ' and its selected provider' : ''}`
 }
 
 /** The page with the prices of its image models. */
@@ -180,12 +223,14 @@ export function pictureRates(engine: PictureSettings['engine']): string {
 
 /** The model that draws, with the service in use. */
 export function pictureModel(settings: PictureSettings): string {
+  if (settings.engine === 'comfyui') return COMFY_MODEL
   if (settings.engine === 'openrouter') return settings.openrouterModel
   return settings.engine === 'nanogpt' ? settings.nanogptModel : settings.model
 }
 
 /** Only settings that affect the current picture, not choices saved for another service. */
 export function pictureSelection(settings: PictureSettings): string {
+  if (settings.engine === 'comfyui') return JSON.stringify([settings.engine, settings.comfyUrl, settings.comfyStyle])
   if (settings.engine === 'openrouter') return JSON.stringify([settings.engine, settings.openrouterModel, settings.openrouterStyle])
   if (settings.engine === 'nanogpt') return JSON.stringify([settings.engine, settings.nanogptModel, settings.nanogptStyle])
   return JSON.stringify([settings.engine, settings.model])
