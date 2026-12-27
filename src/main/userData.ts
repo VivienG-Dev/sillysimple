@@ -10,6 +10,7 @@ import { createZip, openZip } from './zip'
 //   worlds/         the worlds characters share, one file each
 //   packs/          the story packs of the library (see packs.ts)
 //   chats.db        every chat (SQLite; "chats.db-wal" and "chats.db-shm" are its journal)
+//   pictures/       the pictures drawn of messages (see pictures.ts)
 //   settings.json   settings and personas
 //   keys.json       API keys of online services, encrypted for this computer only
 //   background.webp the picture the user chose to put behind their chats, if any
@@ -23,6 +24,8 @@ import { createZip, openZip } from './zip'
 const CHARACTERS = 'characters'
 const WORLDS = 'worlds'
 const PACKS = 'packs'
+/** The pictures drawn of messages, one .jpg each, named by their id. */
+export const PICTURES = 'pictures'
 const CHATS = 'chats.db'
 const SETTINGS = 'settings.json'
 const KEYS = 'keys.json'
@@ -31,7 +34,7 @@ const MANIFEST = 'backup.json'
 export const BACKGROUND = 'background.webp'
 export const MAX_BACKGROUND_BYTES = 20 * 1024 * 1024
 /** What a backup replaces when it is restored. */
-const RESTORED = [CHARACTERS, WORLDS, PACKS, CHATS, SETTINGS, BACKGROUND]
+const RESTORED = [CHARACTERS, WORLDS, PACKS, PICTURES, CHATS, SETTINGS, BACKGROUND]
 
 /** True for the bytes of a WebP picture: the only thing accepted as a background. */
 export function isWebp(bytes: Uint8Array): boolean {
@@ -80,6 +83,16 @@ async function packFiles(folder: string): Promise<string[]> {
 
 const isPackName = (name: string): boolean => /^[a-z0-9-]{8,64}\.(json|png|storypack)$/i.test(name)
 
+export const isPictureId = (id: string): boolean => /^[0-9a-f-]{36}$/.test(id)
+export const pictureName = (id: string): string => `${id}.jpg`
+const isPictureName = (name: string): boolean => name.endsWith('.jpg') && isPictureId(name.slice(0, -4))
+
+/** The files of the pictures folder. There is none until a message is drawn. */
+async function pictureFiles(folder: string): Promise<string[]> {
+  const entries = await readdir(join(folder, PICTURES), { withFileTypes: true }).catch(() => [])
+  return entries.filter((entry) => entry.isFile() && isPictureName(entry.name)).map((entry) => entry.name)
+}
+
 const isWorldName = (name: string): boolean => isCardName(name) && extname(name).toLowerCase() === '.json'
 
 export async function countCharacters(folder: string): Promise<number> {
@@ -94,6 +107,7 @@ export async function measureData(folder: string): Promise<number> {
   const sizes = await Promise.all([
     ...worlds.map((name) => sizeOf(join(folder, WORLDS, name))),
     ...(await packFiles(folder)).map((name) => sizeOf(join(folder, PACKS, name))),
+    ...(await pictureFiles(folder)).map((name) => sizeOf(join(folder, PICTURES, name))),
     ...cards.map((name) => sizeOf(join(folder, CHARACTERS, name))),
     ...[CHATS, `${CHATS}-wal`, SETTINGS, KEYS, BACKGROUND].map((name) => sizeOf(join(folder, name))),
   ])
@@ -143,6 +157,9 @@ export async function writeBackup(
       for (const name of await packFiles(source.folder)) {
         const compress = extname(name).toLowerCase() === '.json' // The others are compressed already.
         await zip.add(`${PACKS}/${name}`, await readFile(join(source.folder, PACKS, name)), { compress })
+      }
+      for (const name of await pictureFiles(source.folder)) {
+        await zip.add(`${PICTURES}/${name}`, await readFile(join(source.folder, PICTURES, name)), { compress: false })
       }
       for (const name of cards) {
         const isPicture = extname(name).toLowerCase() === '.png'
@@ -251,6 +268,12 @@ export async function extractBackup(file: string, staging: string): Promise<void
       if (pack && isPackName(pack)) {
         await mkdir(join(staging, PACKS), { recursive: true })
         await writeFile(join(staging, PACKS, pack), await zip.read(entry.name))
+        continue
+      }
+      const picture = entry.name.startsWith(`${PICTURES}/`) ? entry.name.slice(PICTURES.length + 1) : ''
+      if (picture && isPictureName(picture) && entry.size <= MAX_CARD_BYTES) {
+        await mkdir(join(staging, PICTURES), { recursive: true })
+        await writeFile(join(staging, PICTURES, picture), await zip.read(entry.name))
         continue
       }
       const name = entry.name.startsWith(`${CHARACTERS}/`) ? entry.name.slice(CHARACTERS.length + 1) : ''

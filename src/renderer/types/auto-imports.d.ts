@@ -123,6 +123,7 @@ declare global {
   const useModel: typeof import('vue').useModel
   const useMoodsStore: typeof import('../stores/moods').useMoodsStore
   const usePacksStore: typeof import('../stores/packs').usePacksStore
+  const usePicturesStore: typeof import('../stores/pictures').usePicturesStore
   const useRoute: typeof import('vue-router').useRoute
   const useRouter: typeof import('vue-router').useRouter
   const useSettingsStore: typeof import('../stores/settings').useSettingsStore
@@ -286,6 +287,7 @@ declare module 'vue' {
     readonly useModel: UnwrapRef<typeof import('vue')['useModel']>
     readonly useMoodsStore: UnwrapRef<typeof import('../stores/moods')['useMoodsStore']>
     readonly usePacksStore: UnwrapRef<typeof import('../stores/packs')['usePacksStore']>
+    readonly usePicturesStore: UnwrapRef<typeof import('../stores/pictures')['usePicturesStore']>
     readonly useRoute: UnwrapRef<typeof import('vue-router')['useRoute']>
     readonly useRouter: UnwrapRef<typeof import('vue-router')['useRouter']>
     readonly useSettingsStore: UnwrapRef<typeof import('../stores/settings')['useSettingsStore']>

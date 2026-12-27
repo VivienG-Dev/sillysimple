@@ -2,7 +2,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { isDirection } from '@core/prompt/direction'
 import type { Kept } from '@core/prompt/place'
 import { cleanProblems } from '@core/prompt/problems'
-import type { ChatMember, ChatMemory, ChatMessage, ChatSummary, ReplyProblem, TurnMode } from '@shared/types'
+import type { ChatMember, ChatMemory, ChatMessage, ChatPicture, ChatSummary, ReplyProblem, TurnMode } from '@shared/types'
 
 // Conversations live in one SQLite file (chats.db in the app's data folder).
 // `node:sqlite` is built into Node, so there is no native module to compile.
@@ -62,6 +62,12 @@ export interface ChatDatabase {
   addSwipe(messageId: string, swipe: Swipe): ChatMessage | null
   /** Shows the version at `index` of a reply that has several. */
   selectSwipe(messageId: string, index: number): ChatMessage | null
+
+  /** Adds a picture to a message, or takes one away. The files are the caller's (see pictures.ts). */
+  addPicture(messageId: string, picture: ChatPicture): ChatMessage | null
+  removePicture(messageId: string, pictureId: string): ChatMessage | null
+  /** The pictures of every message of every chat. */
+  pictureIds(): string[]
 
   /** When each character was last talked to: character id -> timestamp. */
   lastActivity(): Map<string, number>
@@ -248,6 +254,10 @@ const MIGRATIONS = [
   `
   ALTER TABLE chats ADD COLUMN pack_id TEXT;
   `,
+  // The pictures drawn of a message, a JSON list (see ChatPicture). NULL = none.
+  `
+  ALTER TABLE messages ADD COLUMN pictures TEXT;
+  `,
 ]
 
 const CHAT_COLUMNS = `
@@ -298,6 +308,8 @@ export function openChatDatabase(file: string): ChatDatabase {
     `INSERT INTO messages (id, chat_id, position, role, content, created_at, model, duration_ms, author, character_id, cut, direction)
      VALUES (?, ?, (SELECT COALESCE(MAX(position), 0) + 1 FROM messages WHERE chat_id = ?), ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
+  const updatePictures = db.prepare('UPDATE messages SET pictures = ? WHERE id = ?')
+  const selectPictures = db.prepare('SELECT pictures FROM messages WHERE pictures IS NOT NULL')
   const deleteFromPosition = db.prepare('DELETE FROM messages WHERE chat_id = ? AND position >= ?')
   const updateShown = db.prepare(
     'UPDATE messages SET content = ?, model = ?, duration_ms = ?, cut = ?, swipes = ?, swipe_index = ? WHERE id = ?',
@@ -346,6 +358,14 @@ export function openChatDatabase(file: string): ChatDatabase {
       index,
       messageId,
     )
+    return toMessage(selectMessage.get(messageId)!)
+  }
+
+  function savePictures(messageId: string, change: (pictures: ChatPicture[]) => ChatPicture[]): ChatMessage | null {
+    const row = selectMessage.get(messageId)
+    if (!row) return null
+    const pictures = change(picturesOf(row['pictures']))
+    updatePictures.run(pictures.length > 0 ? JSON.stringify(pictures) : null, messageId)
     return toMessage(selectMessage.get(messageId)!)
   }
 
@@ -494,6 +514,10 @@ export function openChatDatabase(file: string): ChatDatabase {
       return saveSwipes(messageId, swipes, index)
     },
 
+    addPicture: (messageId, picture) => savePictures(messageId, (pictures) => [...pictures, picture]),
+    removePicture: (messageId, pictureId) => savePictures(messageId, (pictures) => pictures.filter((picture) => picture.id !== pictureId)),
+    pictureIds: () => selectPictures.all().flatMap((row) => picturesOf(row['pictures']).map((picture) => picture.id)),
+
     lastActivity() {
       const rows = selectActivity.all()
       return new Map(rows.map((row) => [row['character_id'] as string, row['last'] as number]))
@@ -638,6 +662,21 @@ function problemsOf(column: unknown): ReplyProblem[] {
   }
 }
 
+/** The column `pictures` as it was written. Anything else: none. */
+function picturesOf(column: unknown): ChatPicture[] {
+  if (typeof column !== 'string' || !column) return []
+  try {
+    const list: unknown = JSON.parse(column)
+    return Array.isArray(list)
+      ? list
+          .filter((item) => typeof item?.id === 'string')
+          .map((item) => ({ id: item.id as string, text: String(item.text ?? ''), createdAt: Number(item.createdAt) || 0 }))
+      : []
+  } catch {
+    return []
+  }
+}
+
 /** What each character wears now, for the page: character id -> clothes. Undefined when nothing is known. */
 function wornNow(column: unknown): Record<string, string> | undefined {
   const worn = Object.entries(outfitsOf(column)).flatMap(([characterId, kept]) => (kept.now ? [[characterId, kept.now] as const] : []))
@@ -691,5 +730,7 @@ function toMessage(row: Row): ChatMessage {
     const count = (JSON.parse(row['swipes']) as Swipe[]).length
     message.swipes = { index: row['swipe_index'] as number, count }
   }
+  const pictures = picturesOf(row['pictures'])
+  if (pictures.length > 0) message.pictures = pictures
   return message
 }

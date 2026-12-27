@@ -11,6 +11,7 @@ import { MAX_CHAT_MEMBERS, type Character, type ChatMessage as Message } from '@
 const charactersStore = useCharactersStore()
 const chatStore = useChatStore()
 const voiceStore = useVoiceStore()
+const picturesStore = usePicturesStore()
 const settingsStore = useSettingsStore()
 const { confirm } = useConfirm()
 const contextUsage = useContextUsage()
@@ -342,6 +343,8 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
             :busy="chatStore.isBusy"
             :voice="voiceStore.enabled && row.role === 'assistant' && !row.streaming ? voiceStore.stateOf(voiceStore.messageKey(row.id)) : undefined"
             :voice-problem="voiceStore.problem?.key === voiceStore.messageKey(row.id) ? voiceStore.problem.message : undefined"
+            :can-draw="picturesStore.enabled && row.role === 'assistant' && !row.streaming"
+            @draw="picturesStore.open(chatStore.activeChatId!, row.id)"
             @speak="voiceStore.toggleMessage(row.id, row.content, speakerOf(row) ?? character)"
             @regenerate="chatStore.regenerate()"
             @rewrite="(how) => chatStore.rewrite(how)"
@@ -350,7 +353,11 @@ useStickToBottom(scroller, () => [rows.value.length, chatStore.streamingReply?.t
             @swipe="(index) => chatStore.selectSwipe(row.id, index)"
             @edit="(content) => chatStore.editMessage(row.id, content)"
             @delete="deleteMessage(row)"
-          />
+          >
+            <template #pictures>
+              <MessagePictures :message-id="row.id" :name="authorOf(row)" :pictures="row.pictures ?? []" />
+            </template>
+          </ChatMessage>
 
           <!-- A card without an opening message: the user speaks first -->
           <p v-if="rows.length === 0" class="no-greeting">

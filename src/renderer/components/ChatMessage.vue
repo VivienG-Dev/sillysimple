@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerDownRight, LoaderCircle, Pencil, RefreshCw, Trash2, Volume2, WandSparkles, X } from '@lucide/vue'
+import { Check, ChevronLeft, ChevronRight, CircleHelp, Copy, CornerDownRight, ImagePlus, LoaderCircle, Pencil, RefreshCw, Trash2, Volume2, WandSparkles, X } from '@lucide/vue'
 import { motion } from 'motion-v'
 import type { ChatMessage, ChatRole, ReplyProblem, Rewrite, RewriteKind, SceneDirection } from '@shared/types'
 import { lineAt, WAITING_STEP } from '@core/mood/waiting'
@@ -48,6 +48,8 @@ const props = defineProps<{
    * on its way, or it is being heard. Left out: no speaker button (no voice is set up).
    */
   voice?: 'idle' | 'loading' | 'playing'
+  /** A picture can be drawn of this message (Settings › Pictures). */
+  canDraw?: boolean
   /** Why this message could not be read aloud, when it was asked for. */
   voiceProblem?: string
 }>()
@@ -67,7 +69,12 @@ const emit = defineEmits<{
   delete: []
   /** Read this message aloud, or stop reading it. */
   speak: []
+  /** Prepare a picture of this message. */
+  draw: []
 }>()
+
+/** Under the message: its pictures (see MessagePictures). */
+defineSlots<{ pictures?: () => unknown }>()
 
 const settingsStore = useSettingsStore()
 const written = computed(() => (props.streaming ? closeOpenAction(props.content) : props.content))
@@ -277,6 +284,9 @@ function nextSwipe(): void {
             <span v-else-if="voice === 'playing'" class="bars" aria-hidden="true"><i /><i /><i /></span>
             <Volume2 v-else :size="14" />
           </button>
+          <button v-if="canDraw" type="button" aria-label="Draw this moment" title="Draw this moment" :disabled="busy" @click="emit('draw')">
+            <ImagePlus :size="14" />
+          </button>
           <button type="button" :aria-label="copied ? 'Copied' : 'Copy message'" title="Copy" @click="copy">
             <Check v-if="copied" :size="14" />
             <Copy v-else :size="14" />
@@ -376,6 +386,9 @@ function nextSwipe(): void {
           >
             <WandSparkles :size="13" :stroke-width="2.2" />Rewrite
           </button>
+          <button v-if="canRegenerate && canDraw && !streaming" type="button" class="continue" title="Have a picture drawn of this moment" :disabled="busy" @click="emit('draw')">
+            <ImagePlus :size="13" :stroke-width="2.2" />Draw
+          </button>
           <!-- Something is wrong with it, and the user need not know what to ask for -->
           <button
             v-if="canRegenerate && !streaming"
@@ -469,6 +482,7 @@ function nextSwipe(): void {
             </button>
           </span>
         </div>
+        <slot name="pictures" />
         <p v-if="voiceProblem" class="voice-problem" role="alert">{{ voiceProblem }}</p>
       </template>
     </div>

@@ -134,6 +134,11 @@ const words = [
       "Notes that several characters have in common: the town they live in, the war they went through. Written once, known by everyone in it. It is in a character's Lorebook tab.",
   },
   {
+    word: 'Pictures',
+    meaning:
+      '"Draw", under a reply, has a picture made of that moment, with the character as on their card. It is drawn by NovelAI, with your own account: turn it on in Settings › Pictures.',
+  },
+  {
     word: 'System prompt',
     meaning:
       'The standing instructions given to the model before every chat, such as "stay in character". The one that comes with the app works: you never have to touch it.',

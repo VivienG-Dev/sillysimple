@@ -1,0 +1,276 @@
+<script setup lang="ts">
+import { Download, LoaderCircle, RefreshCw, Trash2, X } from '@lucide/vue'
+import type { ChatPicture } from '@shared/types'
+
+// Under a message: the pictures drawn of it, and the panel that prepares one (what will be
+// drawn, what it costs). See stores/pictures.ts.
+
+const props = defineProps<{ messageId: string; name: string; pictures: ChatPicture[] }>()
+
+const picturesStore = usePicturesStore()
+const { confirm } = useConfirm()
+const toast = useToast()
+
+const draft = computed(() => (picturesStore.draft?.messageId === props.messageId ? picturesStore.draft : null))
+const address = (picture: ChatPicture): string => `card://picture/${picture.id}`
+
+const price = computed(() => {
+  const { account, cost } = picturesStore
+  if (!account || cost === null) return ''
+  return `${cost === 0 ? 'Included in your Opus plan' : `Costs about ${cost} Anlas`} · ${account.anlas.toLocaleString('en')} left`
+})
+
+// The panel, then the picture, open at the foot of the chat: bring them in sight.
+const root = ref<HTMLElement | null>(null)
+watch(
+  () => [draft.value?.phase, props.pictures.length],
+  async () => {
+    if (!draft.value && props.pictures.length === 0) return
+    await nextTick()
+    root.value?.scrollIntoView({ block: 'nearest', behavior: 'smooth' })
+  },
+)
+
+const shown = ref<ChatPicture | null>(null)
+const viewer = ref<HTMLDialogElement | null>(null)
+async function enlarge(picture: ChatPicture): Promise<void> {
+  shown.value = picture
+  await nextTick()
+  viewer.value?.showModal()
+}
+
+async function save(picture: ChatPicture): Promise<void> {
+  if (await window.api.pictures.save(picture.id)) toast.show('Picture saved')
+}
+
+async function remove(picture: ChatPicture): Promise<void> {
+  const confirmed = await confirm({ title: 'Delete this picture?', message: 'It will be gone for good. The message stays.', confirmLabel: 'Delete picture' })
+  if (!confirmed) return
+  viewer.value?.close()
+  await picturesStore.remove(props.messageId, picture.id)
+}
+</script>
+
+<template>
+  <div v-if="draft || pictures.length > 0" ref="root" class="pictures">
+    <div v-if="pictures.length > 0" class="row">
+      <figure v-for="picture in pictures" :key="picture.id">
+        <button type="button" class="open" :aria-label="`Enlarge the picture of ${name}`" @click="enlarge(picture)">
+          <img :src="address(picture)" :alt="picture.text" />
+        </button>
+        <figcaption>
+          <button type="button" aria-label="Save the picture" title="Save the picture" @click="save(picture)"><Download :size="14" /></button>
+          <button type="button" aria-label="Delete the picture" title="Delete the picture" @click="remove(picture)"><Trash2 :size="14" /></button>
+        </figcaption>
+      </figure>
+    </div>
+
+    <form v-if="draft" class="panel" @submit.prevent="picturesStore.draw()" @keydown.esc.stop="picturesStore.close()">
+      <div class="title">
+        <span>Draw this moment</span>
+        <button v-if="draft.phase !== 'drawing'" type="button" class="icon" aria-label="Close" title="Close" @click="picturesStore.close()"><X :size="14" /></button>
+      </div>
+
+      <p v-if="draft.phase === 'describing'" class="wait" role="status"><LoaderCircle :size="15" class="spin" />Looking at the scene…</p>
+      <template v-else>
+        <textarea
+          v-model="draft.text"
+          class="field"
+          rows="4"
+          maxlength="1200"
+          spellcheck="false"
+          aria-label="What to draw, in keywords"
+          :placeholder="draft.withCard ? 'blue coat, upper body, smile, snow, forest' : '1girl, red hair, green eyes, blue coat, upper body, smile, snow, forest'"
+          :disabled="draft.phase === 'drawing'"
+        />
+        <p class="hint">
+          Prepared by your chat model from this reply and recent messages, in English keywords. Review and change what you like before drawing.
+          {{ draft.withCard ? `${name}'s avatar is the reference for their appearance and art style. Use these keywords for the current outfit, pose and scene.` : `${name} has no picture: describe them well.` }}
+        </p>
+      </template>
+
+      <p v-if="draft.error" class="error" role="alert">
+        {{ draft.error }} <RouterLink v-if="draft.error.includes('Settings')" to="/settings/pictures">Open</RouterLink>
+      </p>
+
+      <div v-if="draft.phase !== 'describing'" class="foot">
+        <span class="price" :class="{ short: picturesStore.tooDear }">{{ picturesStore.tooDear ? `Not enough Anlas. ${price}` : price }}</span>
+        <button type="button" class="btn btn-small" title="Have the model describe the scene again" :disabled="draft.phase === 'drawing'" @click="picturesStore.describeAgain()">
+          <RefreshCw :size="13" />Describe again
+        </button>
+        <button type="submit" class="btn btn-small btn-primary" :disabled="draft.phase === 'drawing' || !draft.text.trim() || picturesStore.tooDear">
+          <LoaderCircle v-if="draft.phase === 'drawing'" :size="13" class="spin" />{{ draft.phase === 'drawing' ? 'Drawing…' : 'Draw' }}
+        </button>
+      </div>
+    </form>
+
+    <dialog ref="viewer" class="viewer" @click="viewer?.close()" @close="shown = null">
+      <img v-if="shown" :src="address(shown)" :alt="shown.text" />
+    </dialog>
+  </div>
+</template>
+
+<style scoped>
+.pictures {
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 6px;
+}
+.row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+figure {
+  position: relative;
+  margin: 0;
+}
+.open {
+  display: block;
+  padding: 0;
+  background: var(--bg-sunken);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+  overflow: hidden;
+  cursor: zoom-in;
+}
+.open img {
+  display: block;
+  width: 260px;
+  aspect-ratio: 832 / 1216; /* Its room is there before it is loaded. */
+  object-fit: cover;
+}
+.row figure:only-child img {
+  width: 300px;
+}
+figcaption {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: flex;
+  gap: 4px;
+  opacity: 0;
+  transition: opacity 0.12s;
+}
+figure:hover figcaption,
+figcaption:focus-within {
+  opacity: 1;
+}
+figcaption button {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: rgb(11 7 4 / 0.72);
+  border: none;
+  border-radius: 50%;
+  color: #fff;
+}
+figcaption button:hover {
+  background: rgb(11 7 4 / 0.92);
+}
+
+.panel {
+  width: 560px;
+  max-width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 12px 14px 14px;
+  background: var(--bg-panel);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-lg);
+}
+.title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 24px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.icon {
+  width: 24px;
+  height: 24px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  background: transparent;
+  border: none;
+  border-radius: 50%;
+  color: var(--text-muted);
+}
+.icon:hover {
+  background: var(--bg-button);
+  color: var(--text);
+}
+.wait {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 0;
+  color: var(--text-muted);
+}
+textarea {
+  resize: vertical;
+  line-height: 1.5;
+}
+.hint {
+  font-size: 11.5px;
+  line-height: 1.45;
+  color: var(--text-faint);
+}
+.error {
+  font-size: 12.5px;
+  line-height: 1.45;
+  color: var(--danger-text);
+}
+.foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.price {
+  flex: 1;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+.price.short {
+  color: var(--warning-text);
+}
+.spin {
+  animation: spin 0.9s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .spin {
+    animation-duration: 3s;
+  }
+}
+
+.viewer {
+  max-width: none;
+  max-height: none;
+  padding: 0;
+  background: transparent;
+  border: none;
+  cursor: zoom-out;
+}
+.viewer::backdrop {
+  background: rgb(11 7 4 / 0.82);
+}
+.viewer img {
+  display: block;
+  max-width: calc(100vw - 64px);
+  max-height: calc(100vh - 64px);
+  border-radius: var(--radius-lg);
+}
+</style>

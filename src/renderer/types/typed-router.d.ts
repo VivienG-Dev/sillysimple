@@ -85,6 +85,7 @@ declare module 'vue-router/auto-routes' {
       | '/settings/data'
       | '/settings/generation'
       | '/settings/help'
+      | '/settings/pictures'
       | '/settings/voice'
     >,
     '/settings/': RouteRecordInfo<
@@ -132,6 +133,13 @@ declare module 'vue-router/auto-routes' {
     '/settings/help': RouteRecordInfo<
       '/settings/help',
       '/settings/help',
+      Record<never, never>,
+      Record<never, never>,
+      | never
+    >,
+    '/settings/pictures': RouteRecordInfo<
+      '/settings/pictures',
+      '/settings/pictures',
       Record<never, never>,
       Record<never, never>,
       | never
@@ -214,6 +222,7 @@ declare module 'vue-router/auto-routes' {
         | '/settings/data'
         | '/settings/generation'
         | '/settings/help'
+        | '/settings/pictures'
         | '/settings/voice'
       views:
         | 'default'
@@ -271,6 +280,14 @@ declare module 'vue-router/auto-routes' {
     'pages/settings/help.vue': {
       routes:
         | '/settings/help'
+      views:
+        | never
+      pathParamNames:
+        | never
+    }
+    'pages/settings/pictures.vue': {
+      routes:
+        | '/settings/pictures'
       views:
         | never
       pathParamNames:

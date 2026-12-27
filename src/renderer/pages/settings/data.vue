@@ -63,6 +63,13 @@ const voiceLeaves = computed(() => {
     : ''
 })
 
+/** A picture of the chat is drawn by NovelAI, from keywords and the character's picture. */
+const picturesLeave = computed(() =>
+  settingsStore.settings.picture.engine === 'novelai'
+    ? "To draw a picture, the keywords you see and the character's picture are sent to NovelAI, only when you press Draw. You choose this in Settings > Pictures."
+    : '',
+)
+
 // --- Actions -----------------------------------------------------------------------
 
 const busy = ref(false)
@@ -162,6 +169,7 @@ async function eraseEverything(): Promise<void> {
       <h2 class="card-title">What leaves this computer</h2>
       <p class="text leaves" :class="{ nothing: leaves.nothing }">{{ leaves.text }}</p>
       <p v-if="voiceLeaves" class="text leaves">{{ voiceLeaves }}</p>
+      <p v-if="picturesLeave" class="text leaves">{{ picturesLeave }}</p>
       <label class="toggle">
         <input type="checkbox" aria-label="Check for new versions" :checked="settingsStore.updates.check" @change="setCheckUpdates" />
         <span class="toggle-text">

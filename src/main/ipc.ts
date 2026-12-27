@@ -73,7 +73,7 @@ import {
 } from '@core/prompt/place'
 import { activePersona } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { CLOUD_PROVIDERS, cloudProvider, ELEVENLABS, keySlot, voiceKeySlot } from '@shared/providers'
+import { CLOUD_PROVIDERS, cloudProvider, ELEVENLABS, keySlot, NOVELAI, voiceKeySlot } from '@shared/providers'
 import {
   MAX_CHAT_MEMBERS,
   type Attempt,
@@ -138,6 +138,7 @@ import { getWorld, listWorlds, worldPath, writeWorld } from './worlds'
 import type { SwappableDatabase } from './chatDatabase'
 import type { Engine } from './engine'
 import type { KeyStore } from './keyStore'
+import { registerPictures } from './pictures'
 import { createLoreByMeaning } from './loreByMeaning'
 import { createRecall } from './recall'
 import type { SenseService } from './sense'
@@ -237,6 +238,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
       CLOUD_PROVIDERS.some((provider) => provider.id === slot) ||
       /^custom:https?:\/\/[^/]+$/.test(slot) ||
       slot === 'voice:elevenlabs' ||
+      slot === NOVELAI.keySlot ||
       /^voice:custom:https?:\/\/[^/]+$/.test(slot)
     if (!known) throw new Error('Unknown key slot.')
   }
@@ -656,6 +658,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     // Its chats are only removed once that worked.
     await shell.trashItem(file)
     db.deleteChatsOf(id)
+    void pictures.tidy() // With the pictures drawn in them.
     db.removeGuest(id) // And it leaves the chats of other characters it had been added to.
     await forgetCharacter(id) // And the packs it was in.
   }
@@ -691,7 +694,10 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     return { chat, messages: db.getMessages(chat.id) }
   }
 
-  ipcMain.handle(IPC.chatsDelete, (_event, chatId: string) => db.deleteChat(chatId))
+  ipcMain.handle(IPC.chatsDelete, (_event, chatId: string) => {
+    db.deleteChat(chatId)
+    void pictures.tidy()
+  })
 
   ipcMain.handle(
     IPC.chatsSetScene,
@@ -723,6 +729,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
 
   ipcMain.handle(IPC.messagesDelete, (_event, messageId: string): void => {
     if (db.deleteMessagesFrom(messageId) === 0) throw new Error('This message cannot be deleted.')
+    void pictures.tidy()
   })
 
   ipcMain.handle(IPC.messagesSelectSwipe, (_event, messageId: string, index: number): ChatMessage => {
@@ -1445,6 +1452,10 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
     return { status, text, ...(finishReason === 'length' && { cut: true }), ...(error && { error }) }
   }
 
+  // --- Pictures of the chat (see pictures.ts) ------------------------------------
+
+  const pictures = registerPictures(db, keys, dataFolder, writeCard)
+
   // "Describe your character": the whole card, from an idea.
   ipcMain.handle(IPC.charactersWrite, async (event, request: WriteCharacterRequest): Promise<WriteCharacterOutcome> => {
     const { adapt } = await getSettings()
@@ -1530,6 +1541,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
   /** Runs something that can fail, and turns a failure into a message for the page. */
   async function attempt<T>(run: () => Promise<Attempt<T>>): Promise<Attempt<T>> {
     if (runningChats.size > 0) return { status: 'error', error: 'A reply is being written. Wait for it to end, then try again.' }
+    if (pictures.busy()) return { status: 'error', error: 'A picture is being drawn. Wait for it, then try again.' }
     stopNoticing() // Nothing may be written to the data while it is replaced or erased.
     try {
       return await run()
@@ -1610,6 +1622,7 @@ export function registerIpcHandlers(db: SwappableDatabase, keys: KeyStore, dataF
   ipcMain.handle(IPC.dataDeleteChats, () =>
     attempt(async () => {
       db.deleteAllChats()
+      await pictures.tidy()
       return { status: 'done', value: null }
     }),
   )

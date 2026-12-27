@@ -1,0 +1,125 @@
+import { describe, expect, it } from 'vitest'
+import { PICTURE_TEXT_MAX, picturePrompt, pictureRequest, readPictureText } from './scenePicture'
+
+describe('what is to be drawn', () => {
+  it('gives the model the character, what is known of the scene, and the last messages', () => {
+    const [system, user] = pictureRequest({
+      name: 'Mina',
+      description: 'Red hair, tired eyes.',
+      outfit: 'a blue apron',
+      place: 'the bakery',
+      lines: [{ name: 'Ren', content: 'Hello?' }, { name: 'Mina', content: '*She looks up.*' }],
+    })
+    expect(system!.content).toContain('one character alone in the picture: Mina')
+    expect(user!.content).toContain('Red hair, tired eyes.')
+    expect(user!.content).toContain('Mina was last noted wearing: a blue apron')
+    expect(user!.content).toContain('Last noted place: the bakery')
+    expect(user!.content).toContain('Earlier messages (context only):\nRen: Hello?')
+    expect(user!.content).toContain('MESSAGE TO ILLUSTRATE:\nMina: *She looks up.*')
+  })
+
+  it('reads the three lines as one, without what gets in the way', () => {
+    const written = 'Sure!\nWHO: 1girl, Mina, red_hair, tired eyes\n**CLOTHES:** blue apron, none\n- SCENE: upper body, "smile", bakery, red hair.\nHope it helps'
+    expect(readPictureText(written, 'Mina')).toBe('1girl, red hair, tired eyes, blue apron, upper body, smile, bakery')
+  })
+
+  it('lets the avatar supply appearance while keeping the current outfit and scene', () => {
+    const [system, user] = pictureRequest({
+      name: 'Mina',
+      description: 'Red hair, green eyes, a white dress, watercolor style.',
+      withCard: true,
+      outfit: 'a blue coat',
+      place: 'the forest',
+      lines: [{ name: 'Mina', content: '*She puts on the coat and walks into the snow.*' }],
+    })
+    expect(system!.content).toContain('Write exactly two lines')
+    expect(system!.content).toContain('you cannot see that image')
+    expect(system!.content).toContain('do not describe or guess these in any line')
+    expect(system!.content).not.toContain('WHO:')
+    expect(user!.content).not.toMatch(/Red hair|green eyes|white dress|watercolor/)
+    expect(user!.content).toContain('Mina was last noted wearing: a blue coat')
+    expect(user!.content).toContain('Last noted place: the forest')
+    expect(user!.content).toContain('walks into the snow')
+  })
+
+  it('uses the written appearance when there is no avatar', () => {
+    const [system, user] = pictureRequest({ name: 'Rowan', description: 'Grey hair, amber eyes.', withCard: false, lines: [] })
+    expect(system!.content).toContain('Write exactly three lines')
+    expect(system!.content).toContain('WHO:')
+    expect(user!.content).toContain('Grey hair, amber eyes.')
+  })
+
+  it('separates the selected ending from earlier messages and possibly stale notes', () => {
+    const [system, user] = pictureRequest({
+      name: 'Mina', description: '', withCard: true, outfit: 'red coat', place: 'the kitchen',
+      lines: [
+        { name: 'Ren', content: 'Old irrelevant scene.' },
+        { name: 'Mina', content: '*She stands in the kitchen.*' },
+        { name: 'Ren', content: 'We could go to the beach tomorrow.' },
+        { name: 'Mina', content: '*She picks up her bag.*' },
+        { name: 'Mina', content: '*She leaves her coat behind and sits on the garden bench.*' },
+      ],
+    })
+    expect(user!.content).not.toContain('Old irrelevant scene.')
+    const [context, target] = user!.content.split('MESSAGE TO ILLUSTRATE:')
+    expect(context).toContain('Last noted details (may lag behind the story)')
+    expect(context).toContain('the beach tomorrow')
+    expect(target).toContain('leaves her coat behind and sits on the garden bench')
+    expect(target).not.toContain('the beach tomorrow')
+    expect(system!.content).toContain('any explicit change in the story takes priority')
+    expect(system!.content).toContain('a spoken suggestion is not an action')
+  })
+
+  it('keeps the start and ending of a long selected message within a bounded request', () => {
+    const [, user] = pictureRequest({
+      name: 'Mina', description: '', withCard: true,
+      lines: [{ name: 'Mina', content: `She changes into a blue coat. ${'A long conversation. '.repeat(400)} She sits beside the window.` }],
+    })
+    expect(user!.content).toContain('She changes into a blue coat.')
+    expect(user!.content).toContain('[... middle omitted ...]')
+    expect(user!.content).toContain('She sits beside the window.')
+    expect(user!.content.length).toBeLessThan(3300)
+  })
+
+  it('ignores a model-written appearance when the avatar supplies it', () => {
+    const written = 'WHO: 1girl, red hair, green eyes\nCLOTHES: blue coat\nSCENE: upper body, smile, snow, forest'
+    expect(readPictureText(written, 'Mina', true)).toBe('blue coat, upper body, smile, snow, forest')
+    expect(readPictureText('**CLOTHING:** blue coat\n- SCENE: smile, snow', 'Mina', true)).toBe('blue coat, smile, snow')
+    expect(readPictureText('CLOTHES: none\nSCENE: upper body, smile', 'Mina', true)).toBe('upper body, smile')
+    expect(readPictureText('WHO: 1girl, red hair, green eyes', 'Mina', true)).toBe('')
+    expect(readPictureText('1girl, red hair, green eyes', 'Mina', true)).toBe('')
+  })
+
+  it('reads keywords without labels, and nothing out of a story', () => {
+    expect(readPictureText('1boy, grey coat, rain, night', 'Rowan')).toBe('1boy, grey coat, rain, night')
+    expect(readPictureText('He walks into the rain.', 'Rowan')).toBe('')
+  })
+
+  it('requires a usable scene rather than accepting clothes alone', () => {
+    expect(readPictureText('CLOTHES: blue coat', 'Mina', true)).toBe('')
+    expect(readPictureText('CLOTHES: blue coat\nSCENE: unknown', 'Mina', true)).toBe('')
+    expect(readPictureText('WHO: 1girl\nCLOTHES: blue coat\nSCENE:', 'Mina')).toBe('')
+    expect(readPictureText('__CLOTHES__: blue coat\n__SCENE__: upper body, sitting', 'Mina', true)).toBe('blue coat, upper body, sitting')
+  })
+
+  it('fits the editor limit without cutting a keyword in half', () => {
+    const tags = Array.from({ length: 30 }, (_, index) => `detail ${index} ${'x'.repeat(60)}`)
+    const text = readPictureText(`SCENE: ${tags.join(', ')}`, 'Mina', true)
+    expect(text.length).toBeLessThanOrEqual(PICTURE_TEXT_MAX)
+    expect(text.split(', ').length).toBeGreaterThan(1)
+    expect(text.split(', ').every((tag) => tags.includes(tag))).toBe(true)
+  })
+
+  it('keeps the essential scene even when clothing details fill the budget', () => {
+    const clothes = Array.from({ length: 50 }, (_, index) => `detail ${index} ${'x'.repeat(60)}`)
+    const text = readPictureText(`CLOTHES: ${clothes.join(', ')}\nSCENE: upper body, sitting, smile, garden`, 'Mina', true)
+    expect(text.length).toBeLessThanOrEqual(PICTURE_TEXT_MAX)
+    expect(text.split(', ').length).toBeLessThanOrEqual(45)
+    expect(text.split(', ')).toEqual(expect.arrayContaining(['upper body', 'sitting', 'smile']))
+  })
+
+  it('preserves clothing keywords without imposing a content rating', () => {
+    expect(readPictureText('WHO: 1girl, red hair\nCLOTHES: lingerie, see-through robe\nSCENE: standing', 'Mina')).toBe('1girl, red hair, lingerie, see-through robe, standing')
+    expect(picturePrompt('1girl, beach, ')).toBe('1girl, beach, solo, very aesthetic, masterpiece, no text')
+  })
+})

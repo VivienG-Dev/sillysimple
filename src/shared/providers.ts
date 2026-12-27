@@ -1,4 +1,4 @@
-import type { CloudProviderId, ConnectionSettings, VoiceSettings } from './types'
+import type { CloudProviderId, ConnectionSettings, PictureAccount, VoiceSettings } from './types'
 
 // The online services the app can talk to. All of them accept the OpenAI chat
 // format, so one client serves them all (src/core/providers); what differs
@@ -121,4 +121,23 @@ export function voiceDestination(voice: Pick<VoiceSettings, 'engine' | 'baseUrl'
   } catch {
     return 'that server'
   }
+}
+
+// --- Pictures ---------------------------------------------------------------------
+
+export const NOVELAI = {
+  name: 'NovelAI',
+  baseUrl: 'https://image.novelai.net',
+  /** Where the user makes a token: Settings (the gear) > Account > Get Persistent API Token. */
+  keyUrl: 'https://novelai.net/stories',
+  keyPlaceholder: 'pst-…',
+  keySlot: 'picture:novelai',
+}
+
+/**
+ * What a picture costs, in Anlas, as open source clients work it out (measured in December
+ * 2026: 210 for nine pictures, six of them with a card). `withCard`: drawn from the card's picture too.
+ */
+export function pictureCost(account: Pick<PictureAccount, 'opus'>, withCard: boolean): number {
+  return (account.opus ? 0 : 20) + (withCard ? 5 : 0)
 }

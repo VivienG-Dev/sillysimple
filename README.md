@@ -55,6 +55,7 @@ pnpm mood:lab    # by hand, with a real Ollama: how well moods are read (see lab
 pnpm mood:replay # the same report again from the vectors kept by mood:lab, without a model
 pnpm scene:lab   # by hand, with a real Ollama: how well the place and the clothes are read (see lab/scene)
 pnpm scene:replay # the same report again from the answers kept by scene:lab, without a model
+pnpm image:lab   # by hand, with a NovelAI token: does it draw the character of a card? (see lab/image)
 pnpm build       # production build into out/
 pnpm dist        # check, build and package the installer for this system into dist/
 pnpm dist:all    # the same for macOS, Windows and Linux at once, from a Mac

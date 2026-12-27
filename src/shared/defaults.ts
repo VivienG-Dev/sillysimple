@@ -68,6 +68,7 @@ export const DEFAULT_SETTINGS: Settings = {
     elevenlabsNarrator: null,
     serverNarrator: null,
   },
+  picture: { engine: 'off', model: 'curated' },
   // On: a new version brings fixes, and the check sends nothing about the user (see updates.ts).
   updates: { check: true },
   personas: [{ id: 'default', name: 'You', description: '' }],

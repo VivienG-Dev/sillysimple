@@ -18,7 +18,7 @@ import { createSense } from './sense'
 import { getSettings } from './settings'
 import { startUpdates } from './updates'
 import { findGraphicsCard } from './graphics'
-import { BACKGROUND as BACKGROUND_FILE } from './userData'
+import { BACKGROUND as BACKGROUND_FILE, isPictureId, pictureName, PICTURES } from './userData'
 // The app's icon, for where the installed app's own icon does not show: the Dock while
 // developing (macOS), the window and the taskbar (Windows, Linux).
 import dockIcon from '../../resources/icon.png?asset'
@@ -149,6 +149,10 @@ void app.whenReady().then(async () => {
     const file =
       url.host === 'background'
         ? join(dataFolder, BACKGROUND_FILE)
+        : url.host === 'picture'
+          ? isPictureId(id)
+            ? join(dataFolder, PICTURES, pictureName(id))
+            : null
         : url.host === 'scenario'
           ? await scenarioFile(id)
           : url.host === 'author'

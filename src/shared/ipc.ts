@@ -79,6 +79,11 @@ export const IPC = {
   voiceSpeak: 'voice:speak',
   voiceSample: 'voice:sample',
   voiceCancel: 'voice:cancel',
+  picturesCheck: 'pictures:check',
+  picturesDescribe: 'pictures:describe',
+  picturesDraw: 'pictures:draw',
+  picturesRemove: 'pictures:remove',
+  picturesSave: 'pictures:save',
   updatesStatus: 'updates:status',
   updatesCheck: 'updates:check',
   updatesDownload: 'updates:download',
@@ -94,6 +99,7 @@ export const IPC = {
  *   card://pack/<pack id>/<key>    the picture of someone in a story pack, or its cover (key "cover")
  *   card://author/<author id>        the picture of a partner author
  *   card://author-banner/<author id> the banner across the top of their page
+ *   card://picture/<picture id>      a picture drawn of a message
  *   card://web/<https address>       a picture or a sound a message brings from the web (fetched by the main process)
  */
 export const PORTRAIT_SCHEME = 'card'

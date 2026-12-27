@@ -40,6 +40,7 @@ declare module 'vue' {
     LogoIntro: typeof import('./../components/LogoIntro.vue')['default']
     LorebookEditor: typeof import('./../components/LorebookEditor.vue')['default']
     MascotGuide: typeof import('./../components/MascotGuide.vue')['default']
+    MessagePictures: typeof import('./../components/MessagePictures.vue')['default']
     MoodEmote: typeof import('./../components/MoodEmote.vue')['default']
     PackStrip: typeof import('./../components/PackStrip.vue')['default']
     RouterLink: typeof import('vue-router')['RouterLink']

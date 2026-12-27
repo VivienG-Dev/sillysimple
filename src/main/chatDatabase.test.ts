@@ -167,6 +167,28 @@ describe('messages', () => {
   })
 })
 
+describe('pictures', () => {
+  const picture = (id: string) => ({ id, text: '1girl, rain', createdAt: 5 })
+
+  it('stay with their message, whatever version of it is shown', () => {
+    const db = openChatDatabase(':memory:')
+    const chat = db.createChat('elara', message('assistant', 'You are late.'))
+    const reply = message('assistant', 'Sit.')
+    db.addMessage(chat.id, reply)
+    db.addPicture(reply.id, picture('a'))
+    db.addPicture(reply.id, picture('b'))
+    db.addSwipe(reply.id, { content: 'Stand.', createdAt: 9 })
+    expect(db.getMessages(chat.id)[1]).toMatchObject({ content: 'Stand.', pictures: [picture('a'), picture('b')] })
+    expect(db.getMessages(chat.id)[0]).not.toHaveProperty('pictures')
+
+    expect(db.removePicture(reply.id, 'a')?.pictures).toEqual([picture('b')])
+    expect(db.pictureIds()).toEqual(['b'])
+    db.deleteMessagesFrom(reply.id)
+    expect(db.pictureIds()).toEqual([])
+    expect(db.addPicture(reply.id, picture('c'))).toBeNull()
+  })
+})
+
 describe('swipes', () => {
   function chatWithReply() {
     const db = openChatDatabase(':memory:')

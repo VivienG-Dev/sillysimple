@@ -211,6 +211,27 @@ describe('backups', () => {
     })
   })
 
+  it('takes the pictures drawn in the chats along, and nothing else from their folder', async () => {
+    const data = dataFolder()
+    const name = `${crypto.randomUUID()}.jpg`
+    mkdirSync(join(data.folder, 'pictures'))
+    writeFileSync(join(data.folder, 'pictures', name), 'a picture')
+    writeFileSync(join(data.folder, 'pictures', 'notes.txt'), 'mine')
+    const file = await backupOf(data)
+    data.db.close()
+
+    const other = dataFolder()
+    mkdirSync(join(other.folder, 'pictures'))
+    writeFileSync(join(other.folder, 'pictures', `${crypto.randomUUID()}.jpg`), 'an old one')
+    const staging = join(other.folder, 'restore-staging')
+    await extractBackup(file, staging)
+    await other.db.swap(() => replaceData(other.folder, staging))
+    expect(readdirSync(join(other.folder, 'pictures'))).toEqual([name])
+    await other.db.swap(() => eraseData(other.folder))
+    expect(existsSync(join(other.folder, 'pictures'))).toBe(false)
+    other.db.close()
+  })
+
   it('upgrades the chats of a backup made by an older version', async () => {
     const data = dataFolder()
     const file = join(scratch(), 'old.zip')

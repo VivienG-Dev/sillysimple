@@ -54,6 +54,14 @@ const api: SillyApi = {
     cancel: (requestId) => ipcRenderer.send(IPC.voiceCancel, requestId),
   },
 
+  pictures: {
+    check: (token) => ipcRenderer.invoke(IPC.picturesCheck, token),
+    describe: (request) => ipcRenderer.invoke(IPC.picturesDescribe, request),
+    draw: (request) => ipcRenderer.invoke(IPC.picturesDraw, request),
+    remove: (messageId, pictureId) => ipcRenderer.invoke(IPC.picturesRemove, messageId, pictureId),
+    save: (pictureId) => ipcRenderer.invoke(IPC.picturesSave, pictureId),
+  },
+
   characters: {
     list: () => ipcRenderer.invoke(IPC.charactersList),
     import: (paths) => ipcRenderer.invoke(IPC.charactersImport, paths),

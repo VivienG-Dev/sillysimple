@@ -4,6 +4,17 @@ What changes from one version of SillySimple to the next. The installers are on
 [sillysimple.app](https://sillysimple.app); an installed app finds new versions by itself
 (Settings › Data & Privacy › Check for new versions).
 
+## 0.1.9
+
+### New
+
+- **Pictures of the chat (beta).** *Draw*, under a reply, makes a picture of that moment with the
+  character as on their card. The model says what there is to see, you change what you like, and
+  what it costs is shown before anything is drawn. The pictures stay in the chat and are part of
+  backups. They are drawn by NovelAI with your own account. Off until you
+  turn it on: *Settings › Pictures*. The avatar guides appearance and art style; the chat supplies
+  the current outfit, pose and scene. Cards without an avatar use their written description.
+
 ## 0.1.8
 
 ### New

@@ -15,6 +15,7 @@ import type {
   ConnectionSettings,
   ConnectionStatus,
   DataSummary,
+  DrawOutcome,
   EngineStatus,
   GenerateRequest,
   ImportResult,
@@ -23,6 +24,8 @@ import type {
   NoticeEvent,
   OpenedChat,
   PackDraft,
+  PictureDescription,
+  PictureStatus,
   PlaceEvent,
   ReplyProblem,
   Scenario,
@@ -138,6 +141,20 @@ export interface SillyApi {
      */
     sample(request: { requestId: string; voiceId: string }): Promise<SpeakOutcome>
     cancel(requestId: string): void
+  }
+
+  /** Pictures of the chat, drawn by NovelAI with the user's own account (src/main/pictures.ts). */
+  pictures: {
+    /** What the account has left. `token`: one being typed, not saved yet. Costs nothing. */
+    check(token?: string): Promise<PictureStatus>
+    /** Has the chat model say what there is to see in a message. `chat.cancel` stops it. */
+    describe(request: { requestId: string; chatId: string; messageId: string }): Promise<PictureDescription>
+    /** Draws a message from these keywords. This is what spends Anlas. */
+    draw(request: { chatId: string; messageId: string; text: string }): Promise<DrawOutcome>
+    /** Deletes a picture. Returns its message as it is now saved. */
+    remove(messageId: string, pictureId: string): Promise<ChatMessage>
+    /** Saves a copy where the user chooses. False when cancelled. */
+    save(pictureId: string): Promise<boolean>
   }
 
   /** API keys of online services. They are stored encrypted, and never sent back to the page. */

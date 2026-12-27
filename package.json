@@ -26,6 +26,7 @@
     "lore:replay": "vitest run --config lab/vitest.config.ts lore/replay.lab",
     "recall:lab": "vitest run --config lab/vitest.config.ts recall.lab",
     "recall:replay": "vitest run --config lab/vitest.config.ts recall/replay.lab",
+    "image:lab": "vitest run --config lab/vitest.config.ts image.lab",
     "dist": "node scripts/dist.mjs",
     "dist:all": "node scripts/dist.mjs --all",
     "release": "node scripts/release.mjs"

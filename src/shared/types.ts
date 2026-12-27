@@ -270,6 +270,16 @@ export interface ChatMessage {
    * `content` and `meta` are those of the version at `index`.
    */
   swipes?: { index: number; count: number }
+  /** The pictures drawn of this message, oldest first. */
+  pictures?: ChatPicture[]
+}
+
+/** A picture drawn of a message (see src/main/pictures.ts). Shown at card://picture/<id>. */
+export interface ChatPicture {
+  id: string
+  /** The keywords it was drawn from. */
+  text: string
+  createdAt: number
 }
 
 /** A character taking part in a chat. */
@@ -581,6 +591,42 @@ export type SpeakOutcome =
   | { status: 'stopped' }
   | { status: 'error'; error: string }
 
+// --- Pictures of the chat --------------------------------------------------------
+
+/**
+ * NovelAI's two V4.5 models: `curated`, trained on sorted pictures, the steadier one;
+ * `full`, on many more, which knows more styles and is less predictable.
+ */
+export type PictureModel = 'curated' | 'full'
+
+export interface PictureSettings {
+  /** What draws the pictures. `off`: nothing does, and nothing is sent anywhere. */
+  engine: 'off' | 'novelai'
+  model: PictureModel
+}
+
+/** What the NovelAI account has left to draw with. */
+export interface PictureAccount {
+  /** The subscription that includes pictures: only the use of the card's picture is paid. */
+  opus: boolean
+  anlas: number
+}
+
+export type PictureStatus = { ok: true; account: PictureAccount } | { ok: false; error: string }
+
+/** What the chat model proposes to draw. */
+export interface PictureDescription {
+  status: 'done' | 'stopped' | 'error'
+  text: string
+  /** The character's card has a picture, which is used to draw them alike (and costs a little more). */
+  withCard: boolean
+  error?: string
+}
+
+export type DrawOutcome =
+  | { status: 'done'; message: ChatMessage; /** Null: could not be read again. */ account: PictureAccount | null }
+  | { status: 'error'; error: string }
+
 /** Whether the app looks for a new version of itself (Settings › Data & Privacy). */
 export interface UpdateSettings {
   /** Once at launch and every few hours, read the small file that says which version is the latest. */
@@ -616,6 +662,7 @@ export interface Settings {
   appearance: AppearanceSettings
   adapt: AdaptSettings
   voice: VoiceSettings
+  picture: PictureSettings
   updates: UpdateSettings
   personas: Persona[]
   /** The persona in use. See activePersona() in defaults.ts. */

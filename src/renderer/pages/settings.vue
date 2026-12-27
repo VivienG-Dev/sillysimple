@@ -10,6 +10,7 @@ const sections = [
   { label: 'Language', to: null },
   { label: 'Generation', to: '/settings/generation' },
   { label: 'Voice', to: '/settings/voice' },
+  { label: 'Pictures', to: '/settings/pictures', beta: true },
   { label: 'Adapts to you', to: '/settings/adapt', beta: true },
   { label: 'Data & Privacy', to: '/settings/data' },
   { label: 'Help', to: '/settings/help' },
