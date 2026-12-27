@@ -114,6 +114,8 @@ function isPortrait(size: string): boolean {
 
 export async function planNanoGptImage(model: string, withCard: boolean): Promise<NanoGptPicturePlan> {
   if (!model) throw new Error('Choose a NanoGPT image model in Settings > Pictures.')
+  // NanoGPT does not say which models cannot do without a picture, but their names do ("vidu-q2-reference").
+  if (!withCard && /(^|[/-])reference($|[/-])/.test(model)) throw new Error('This model needs an avatar. Add a picture to the card or choose another model in Settings > Pictures.')
   const found = list(object(await call(CATALOG)).data).map(object).find((entry) => entry.id === model)
   if (!found) throw new Error('This NanoGPT model is no longer available. Choose another one in Settings > Pictures.')
   // The ids hold slashes, so the catalog gives the address. Only its path is used: never another site.

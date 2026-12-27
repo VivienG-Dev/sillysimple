@@ -36,6 +36,15 @@ describe('NanoGPT images', () => {
     await expect(planNanoGptImage('gone', true)).rejects.toThrow('no longer available')
   })
 
+  it('asks for an avatar before a model that draws from one, without calling NanoGPT', async () => {
+    const reference = { ...model, id: 'vidu-q2-reference', endpoints: '/api/v1/images/models/vidu-q2-reference/endpoints' }
+    const fetcher = vi.fn(async (url: string) => Response.json(url.endsWith('/endpoints') ? priced(pricing) : { data: [reference] }))
+    vi.stubGlobal('fetch', fetcher)
+    await expect(planNanoGptImage('vidu-q2-reference', false)).rejects.toThrow('needs an avatar')
+    expect(fetcher).not.toHaveBeenCalled()
+    expect(await planNanoGptImage('vidu-q2-reference', true)).toMatchObject({ model: 'vidu-q2-reference' })
+  })
+
   it('never leaves NanoGPT for an address found in the catalog', async () => {
     const fetcher = vi.fn(async () => Response.json({ data: [{ ...model, endpoints: 'https://elsewhere.test/api/check-balance' }] }))
     vi.stubGlobal('fetch', fetcher)

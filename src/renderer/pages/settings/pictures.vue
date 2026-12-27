@@ -52,7 +52,7 @@ async function loadPrice(): Promise<void> {
   const version = ++priceVersion
   quote.value = null
   quoteError.value = ''
-  if (!imageModel.value) return // NanoGPT, before a model is picked.
+  if (!imageModel.value) return // No model picked.
   try {
     const result = await window.api.pictures.quote(true)
     if (version !== priceVersion) return
@@ -177,7 +177,7 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
     </section>
 
     <section v-if="choosesModel" class="card">
-      <label class="setting-text" for="image-model"><span class="setting-title">Image model</span><span class="hint">Only models that accept both a scene description and an avatar are listed. {{ picture.engine === 'openrouter' ? 'Seedream 4.5 is a starting point for realistic scenes; compare the results with your own avatars.' : 'NanoGPT itself says which ones are uncensored. Some may not be offered in your country.' }}</span></label>
+      <label class="setting-text" for="image-model"><span class="setting-title">Image model</span><span class="hint">Only models that accept both a scene description and an avatar are listed. {{ picture.engine === 'openrouter' ? 'Seedream 4.5 is a starting point for realistic scenes; compare the results with your own avatars.' : 'Vidu Q2 Reference is a starting point, for realistic pictures as well as anime. NanoGPT itself says which ones are uncensored. Some may not be offered in your country.' }}</span></label>
       <select id="image-model" class="field" :value="imageModel" :disabled="!imageModels.length || checking" @change="chooseModel">
         <option v-if="!imageModels.some(item => item.id === imageModel)" :value="imageModel" disabled>{{ missingModel }}</option>
         <template v-if="uncensoredModels.length">

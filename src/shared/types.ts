@@ -609,7 +609,6 @@ export interface PictureSettings {
   model: PictureModel
   openrouterModel: string
   openrouterStyle: PictureStyle
-  /** Empty until the user picks one from NanoGPT's own list. */
   nanogptModel: string
   nanogptStyle: PictureStyle
 }

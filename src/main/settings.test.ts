@@ -87,7 +87,7 @@ describe('settings', () => {
 
   it('adds OpenRouter image defaults to old settings and preserves both services when switching', () => {
     const older = merge(DEFAULT_SETTINGS, { picture: { engine: 'novelai', model: 'full' } })
-    expect(older.picture).toEqual({ engine: 'novelai', model: 'full', openrouterModel: 'bytedance-seed/seedream-4.5', openrouterStyle: 'avatar', nanogptModel: '', nanogptStyle: 'avatar' })
+    expect(older.picture).toEqual({ engine: 'novelai', model: 'full', openrouterModel: 'bytedance-seed/seedream-4.5', openrouterStyle: 'avatar', nanogptModel: 'vidu-q2-reference', nanogptStyle: 'avatar' })
     const changed = merge(older, { picture: { engine: 'openrouter', openrouterStyle: 'realistic', openrouterModel: 'vendor/portrait' } })
     expect(merge(changed, { picture: { engine: 'novelai' } }).picture).toMatchObject({ model: 'full', openrouterStyle: 'realistic', openrouterModel: 'vendor/portrait' })
   })

@@ -23,7 +23,8 @@ What changes from one version of SillySimple to the next. The installers are on
   - *NovelAI*: V4.5 Curated, the steadier one, and V4.5 Full, which knows more styles. Anime and
     illustration.
   - *OpenRouter*: Seedream 4.5, a starting point for realistic scenes.
-  - *NanoGPT*: Vidu Q2, for realistic pictures as well as anime.
+  - *NanoGPT*: Vidu Q2 Reference, already selected, for realistic pictures as well as anime. It needs
+    a card with an avatar.
 
   Each service has its own content rules, and some models are not offered in every country: the
   app then shows what the service answers.

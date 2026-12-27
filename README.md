@@ -213,7 +213,7 @@ filtered for text-and-image input and raster image output. Seedream 4.5 is the i
 choice; models and prices may change. The local generator connection is not implemented yet.
 
 NanoGPT (`src/main/nanogptPictures.ts`) works the same way, with its own catalog, prices and
-balance. The user picks the model: there is no default one.
+balance. Vidu Q2 Reference is the initial choice; it needs an avatar.
 
 Image keys are encrypted in separate slots (`picture:novelai`, `picture:openrouter`,
 `picture:nanogpt`).
