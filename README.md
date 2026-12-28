@@ -216,11 +216,20 @@ NanoGPT (`src/main/nanogptPictures.ts`) works the same way, with its own catalog
 balance. Vidu Q2 Reference is the initial choice; it needs an avatar.
 
 ComfyUI (`src/main/comfyPictures.ts`) is the user's own, on this computer or another one of
-theirs, with no key and nothing to pay. The app finds the files of Qwen-Image-2.1 Turbo there,
+theirs, with no key and nothing to pay. For realistic pictures and those that follow the avatar's
+own style, the app finds the files of Qwen-Image-2.1 Turbo there,
 sends the avatar and a recipe (ComfyUI's own template, without its prompt enhancer), then asks
 until the picture is done. The picture has the shape of the avatar, at about a megapixel.
 The chat model writes a longer description for it (pose, head, clothes, place, light, camera):
 Qwen retouches the avatar, and keeps of it whatever the description leaves out.
+
+For anime, it draws with Anima base v1.0 and its Turbo LoRA (8 steps). The avatar
+goes through [Anima Ref Adapter](https://github.com/ArcAnima/ComfyUI-Anima-Ref-Adapter), a node to
+add to ComfyUI, which gives the character and the art style. Without an avatar the node is not needed.
+The LoRA `anima-highres-aesthetic-boost` is used too, at 0.7, when ComfyUI has it.
+Anima reads keywords and sentences together: the chat model writes who is drawn (`1girl`, the hair,
+the eyes) from the card's description, then in two sentences what the character does at the end of
+the message, then the scene and the clothes. What is done to the user is drawn through their eyes.
 
 The chat model writes keywords for NovelAI and for models trained on tags (Pony, Illustrious,
 Animagine…, known by their name: `TAG_MODELS` in `src/shared/providers.ts`), sentences for the

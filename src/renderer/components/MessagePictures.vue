@@ -83,11 +83,11 @@ async function remove(picture: ChatPicture): Promise<void> {
         <textarea
           v-model="draft.text"
           class="field"
-          :rows="settings.engine === 'comfyui' ? 9 : 4"
+          :rows="settings.engine !== 'comfyui' ? 4 : picturesStore.prose ? 9 : 8"
           :maxlength="pictureTextMax(settings.engine)"
           spellcheck="false"
           aria-label="What to draw"
-          :placeholder="picturesStore.prose ? 'The character wears a blue coat and sits by the window, smiling as snow falls outside.' : draft.withCard ? 'blue coat, upper body, smile, snow, forest' : '1girl, red hair, green eyes, blue coat, upper body, smile, snow, forest'"
+          :placeholder="picturesStore.prose ? 'The character wears a blue coat and sits by the window, smiling as snow falls outside.' : settings.engine === 'comfyui' ? '1girl, red hair, green eyes\nShe leans over the table and pours tea into a cup, holding the pot with both hands.\npouring, leaning forward, cowboy shot, kitchen, morning, blue coat' : draft.withCard ? 'blue coat, upper body, smile, snow, forest' : '1girl, red hair, green eyes, blue coat, upper body, smile, snow, forest'"
           :disabled="draft.phase === 'drawing'"
         />
         <p class="hint">

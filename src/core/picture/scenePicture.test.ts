@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { PICTURE_TEXT_MAX, comfyPicturePrompt, openRouterPicturePrompt, picturePrompt, pictureRequest, readPictureDescription, readPictureText } from './scenePicture'
+import { PICTURE_TEXT_MAX, animaPicturePrompt, comfyPicturePrompt, openRouterPicturePrompt, picturePrompt, pictureRequest, readPictureAction, readPictureDescription, readPictureText } from './scenePicture'
 
 describe('what is to be drawn', () => {
   it('prepares natural prose for general image models without asking for manga tags', () => {
@@ -55,8 +55,44 @@ describe('what is to be drawn', () => {
       const tilted = readPictureDescription('POSE: She sits.\nHEAD: Tilted to the left.', true)
       expect(comfyPicturePrompt(tilted, true, 'avatar')).not.toContain('upright and level')
       expect(comfyPicturePrompt('Her head rests on her hand.', true, 'avatar')).not.toContain('upright and level')
-      expect(comfyPicturePrompt('She stands.', false, 'anime')).not.toContain('<image1>')
+      expect(comfyPicturePrompt('She stands.', false, 'realistic')).not.toContain('<image1>')
     })
+  })
+
+  describe('for Anima', () => {
+    const written = "WHO: 1girl, Mina, red_hair\n**ACTION:** Mina grabs the viewer's wrist with her right hand and pulls. Her eyes are wide\nSCENE: grabbing, leaning forward, pov, kitchen\nCLOTHES: unknown\n\nThere you go!"
+
+    it('asks for what happens in the message first, in sentences', () => {
+      const [system, user] = pictureRequest({ name: 'Mina', description: 'Red hair.', action: true, lines: [{ name: 'Mina', content: '*She grabs his wrist.*' }] })
+      expect(system!.content).toContain('what Mina is DOING')
+      for (const label of ['WHO', 'ACTION', 'SCENE', 'CLOTHES']) expect(system!.content).toMatch(new RegExp(`^${label}: `, 'm'))
+      expect(system!.content).not.toContain('{{')
+      expect(user!.content).toContain('Red hair.')
+      expect(user!.content).toContain('Write the four lines.')
+      expect(system!.content).toContain('ACTION is literal')
+    })
+
+    it('reads who it is, the action, then the scene, without the name', () => {
+      const text = readPictureAction(written, 'Mina')
+      expect(text).toBe("1girl, red hair\nthe character grabs the viewer's wrist with her right hand and pulls. Her eyes are wide.\ngrabbing, leaning forward, pov, kitchen")
+      expect(animaPicturePrompt(`${text}, `)).toMatch(/score_7, 1girl, red hair\. the character grabs .* Her eyes are wide\. grabbing, leaning forward, pov, kitchen$/)
+      expect(animaPicturePrompt('1girl, sitting, ')).toMatch(/solo, 1girl, sitting$/)
+    })
+
+    it('needs the action, and never cuts it', () => {
+      expect(readPictureAction('WHO: 1girl\nSCENE: sitting', 'Mina')).toBe('')
+      expect(readPictureAction('ACTION:\nShe jumps over the fence.', 'Mina')).toBe('She jumps over the fence.')
+      expect(readPictureAction('ACTION: She ties a cloth around your arm, looking at you.', 'Mina')).toBe("She ties a cloth around the viewer's arm, looking at the viewer.")
+      const long = readPictureAction(`ACTION: She jumps.\nSCENE: ${Array.from({ length: 28 }, (_, index) => `detail ${index} ${'x'.repeat(60)}`).join(', ')}`, 'Mina')
+      expect(long.length).toBeLessThanOrEqual(PICTURE_TEXT_MAX)
+      expect(long).toContain('She jumps.')
+    })
+  })
+
+  it('never has a minor drawn in a sexual way, whatever draws', () => {
+    for (const kind of [{}, { prose: true }, { prose: true, detailed: true }, { action: true }, { withCard: true }]) {
+      expect(pictureRequest({ name: 'Mina', description: '', lines: [], ...kind })[0]!.content).toContain('if Mina is under 18')
+    }
   })
 
   it('gives the model the character, what is known of the scene, and the last messages', () => {

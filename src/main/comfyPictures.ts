@@ -2,11 +2,14 @@ import { createHash } from 'node:crypto'
 import { setTimeout as sleep } from 'node:timers/promises'
 import { isLocalAddress } from '@shared/providers'
 
-// Pictures drawn by the user's own ComfyUI, on this computer or another one of theirs, with
-// Qwen-Image-2.1 Turbo. The recipe is ComfyUI's own template for editing with that model
-// ("Qwen Image 2.1 Turbo: Image Edit"), without the parts the app has no use for (the
-// prompt enhancer, the comparison of before and after).
+// Pictures drawn by the user's own ComfyUI, on this computer or another one of theirs:
+//   - qwen: Qwen-Image-2.1 Turbo. The recipe is ComfyUI's own template for editing with that
+//     model ("Qwen Image 2.1 Turbo: Image Edit"), without the parts the app has no use for
+//     (the prompt enhancer, the comparison of before and after).
+//   - anima: Anima with its Turbo LoRA, for anime pictures. A node made by others, Anima Ref
+//     Adapter, has it draw the character and the art style of the avatar.
 // https://docs.comfy.org/tutorials/image/qwen/qwen-image-2-1
+// https://github.com/ArcAnima/ComfyUI-Anima-Ref-Adapter
 // https://docs.comfy.org/development/comfyui-server/comms_routes
 
 type ObjectValue = Record<string, unknown>
@@ -27,18 +30,41 @@ const PORTRAIT = { width: 832, height: 1216 }
 const SIDE_STEP = 32
 const PIXELS = 1024 * 1024
 
-export interface ComfyFiles {
-  model: string
-  encoder: string
-  vae: string
-}
+/** Anima's own canvas: its picture does not take the shape of the reference. */
+const ANIMA_CANVAS = { width: 768, height: 1024 }
 
-/** What the recipe needs: where ComfyUI lists it, and the file to look for, the lightest first. */
-const NEEDED = {
+/** A file a recipe needs: where ComfyUI lists it, and the names to look for, the best one first. */
+interface Needed {
+  node: string
+  input: string
+  folder: string
+  file: string
+  like: readonly RegExp[]
+}
+type Files<T> = Record<keyof T, string>
+
+const QWEN = {
   model: { node: 'UNETLoader', input: 'unet_name', folder: 'diffusion_models', file: 'qwen_image_2.1_turbo_int8_convrot.safetensors', like: [/^qwen_image_2\.1_turbo.*int8/i, /^qwen_image_2\.1_turbo/i] },
   encoder: { node: 'CLIPLoader', input: 'clip_name', folder: 'text_encoders', file: 'qwen3vl_8b_int8_convrot.safetensors', like: [/^qwen3vl_8b.*int8/i, /^qwen3vl_8b/i] },
   vae: { node: 'VAELoader', input: 'vae_name', folder: 'vae', file: 'qwen_image_2.1_vae_bf16.safetensors', like: [/^qwen_image_2\.1_vae/i] },
-} as const
+} satisfies Record<string, Needed>
+
+const ANIMA = {
+  model: { node: 'UNETLoader', input: 'unet_name', folder: 'diffusion_models', file: 'anima-base-v1.0.safetensors', like: [/^anima[-_]base[-_]?v1/i] },
+  turbo: { node: 'LoraLoaderModelOnly', input: 'lora_name', folder: 'loras', file: 'anima-turbo-lora-v0.2.safetensors', like: [/^anima-turbo-lora-v0\.2/i, /^anima-turbo-lora/i] },
+  encoder: { node: 'CLIPLoader', input: 'clip_name', folder: 'text_encoders', file: 'qwen_3_06b_base.safetensors', like: [/^qwen_3_06b/i] },
+  vae: { node: 'VAELoader', input: 'vae_name', folder: 'vae', file: 'qwen_image_vae.safetensors', like: [/^qwen_image_vae/i] },
+} satisfies Record<string, Needed>
+/** The node lists this file before it is there, and downloads it (183 MB) the first time it is used. */
+const ADAPTER = { node: 'AnimaRefAdapter', input: 'lora_name', folder: 'loras', file: 'anima_ref_adapter_v2_r64.safetensors', like: [/^anima_ref_adapter_v2/i] } satisfies Needed
+
+/** Used when it is there: finer details, by Anima's own authors. At this strength it leaves the style to the avatar. */
+const BOOST = { node: 'LoraLoaderModelOnly', input: 'lora_name', folder: 'loras', file: 'anima-highres-aesthetic-boost.safetensors', like: [/^anima-highres-aesthetic-boost/i] } satisfies Needed
+const BOOST_STRENGTH = 0.7
+
+export type ComfyFiles = Files<typeof QWEN>
+/** Without `adapter`, there is no avatar to draw from. */
+export type AnimaFiles = Files<typeof ANIMA> & { adapter?: string; boost?: string }
 
 /** The size a reference is sent in: its own shape, about a megapixel. */
 export function comfyReferenceSize(size: { width: number; height: number }): { width: number; height: number } {
@@ -47,28 +73,43 @@ export function comfyReferenceSize(size: { width: number; height: number }): { w
   return { width: side(size.width), height: side(size.height) }
 }
 
-/** Finds the model's files in ComfyUI, or says which ones are missing and where they go. */
+/** Finds what Qwen-Image needs in ComfyUI, or says what is missing. */
 export async function findComfyFiles(address: string): Promise<ComfyFiles> {
-  const node = object(await call(address, '/object_info/TextEncodeQwenImage21'))
-  if (!node['TextEncodeQwenImage21']) throw new Error('This ComfyUI is too old for Qwen-Image-2.1. Update it, then try again.')
+  if (!(await hasNode(address, 'TextEncodeQwenImage21'))) throw new Error('This ComfyUI is too old for Qwen-Image-2.1. Update it, then try again.')
+  return findFiles(address, QWEN, 'Qwen Image 2.1 Turbo: Image Edit')
+}
 
-  const found = await Promise.all(
-    Object.values(NEEDED).map(async ({ node, input, like }) => {
-      const names = optionsOf(await call(address, `/object_info/${node}`), node, input)
-      // Files sorted in folders are listed with them: "qwen\qwen_image_2.1…" on Windows.
-      for (const pattern of like) {
-        const name = names.find((entry) => pattern.test(entry.split(/[\\/]/).at(-1)!))
-        if (name) return name
-      }
-      return null
-    }),
-  )
-  const missing = Object.values(NEEDED).filter((_, index) => !found[index])
-  if (missing.length > 0) {
-    throw new Error(`ComfyUI does not have ${missing.map(({ file, folder }) => `${file} (in models/${folder})`).join(', ')}. Its template “Qwen Image 2.1 Turbo: Image Edit” downloads what is missing.`)
+/** The same for Anima. The adapter is only needed to draw from an avatar. */
+export async function findAnimaFiles(address: string, withCard: boolean): Promise<AnimaFiles> {
+  if (withCard && !(await hasNode(address, ADAPTER.node))) {
+    throw new Error('ComfyUI does not have the node Anima Ref Adapter, which draws from the avatar. Put github.com/ArcAnima/ComfyUI-Anima-Ref-Adapter in its custom_nodes folder, then restart ComfyUI.')
   }
-  const [model, encoder, vae] = found as string[]
-  return { model: model!, encoder: encoder!, vae: vae! }
+  const files = await findFiles(address, withCard ? { ...ANIMA, adapter: ADAPTER } : ANIMA, 'Anima Base v1')
+  const boost = await findFile(address, BOOST)
+  return { ...files, ...(boost && { boost }) }
+}
+
+const hasNode = async (address: string, node: string): Promise<boolean> => Boolean(object(await call(address, `/object_info/${node}`))[node])
+
+async function findFile(address: string, { node, input, like }: Needed): Promise<string | null> {
+  const names = optionsOf(await call(address, `/object_info/${node}`), node, input)
+  // Files sorted in folders are listed with them: "qwen\qwen_image_2.1…" on Windows.
+  for (const pattern of like) {
+    const name = names.find((entry) => pattern.test(entry.split(/[\\/]/).at(-1)!))
+    if (name) return name
+  }
+  return null
+}
+
+/** Finds the files of a recipe, or says which ones are missing and where they go. */
+async function findFiles<T extends Record<string, Needed>>(address: string, needed: T, template: string): Promise<Files<T>> {
+  const wanted = Object.entries(needed)
+  const found = await Promise.all(wanted.map(([, file]) => findFile(address, file)))
+  const missing = wanted.filter((_, index) => !found[index])
+  if (missing.length > 0) {
+    throw new Error(`ComfyUI does not have ${missing.map(([, { file, folder }]) => `${file} (in models/${folder})`).join(', ')}. Its template “${template}” downloads what is missing.`)
+  }
+  return Object.fromEntries(wanted.map(([key], index) => [key, found[index]])) as Files<T>
 }
 
 /** The choices of a node's list. ComfyUI writes them in two ways, depending on the age of the node. */
@@ -85,9 +126,10 @@ export async function readComfyDevice(address: string): Promise<string | null> {
   return name.replace(/^cuda:\d+\s+/, '').replace(/\s+:\s+\S+$/, '').trim() || null
 }
 
+const step = (class_type: string, inputs: ObjectValue): ObjectValue => ({ class_type, inputs })
+
 /** The recipe, in the form ComfyUI takes ("API format"): each step names the ones it takes from. */
 export function comfyRecipe(files: ComfyFiles, order: { prompt: string; seed: number; reference?: string }): ObjectValue {
-  const step = (class_type: string, inputs: ObjectValue): ObjectValue => ({ class_type, inputs })
   return {
     model: step('UNETLoader', { unet_name: files.model, weight_dtype: 'default' }),
     cache: step('QwenImage21Cache', { model: ['model', 0], device: 'auto', dtype: 'default' }),
@@ -123,16 +165,64 @@ export function comfyRecipe(files: ComfyFiles, order: { prompt: string; seed: nu
   }
 }
 
+/** The recipe for Anima: 8 steps with its Turbo LoRA. The adapter goes after the LoRA, and reads the avatar. */
+export function animaRecipe(files: AnimaFiles, order: { prompt: string; seed: number; reference?: string }): ObjectValue {
+  const reference = files.adapter ? order.reference : undefined
+  return {
+    model: step('UNETLoader', { unet_name: files.model, weight_dtype: 'default' }),
+    ...(files.boost && { boost: step('LoraLoaderModelOnly', { model: ['model', 0], lora_name: files.boost, strength_model: BOOST_STRENGTH }) }),
+    turbo: step('LoraLoaderModelOnly', { model: [files.boost ? 'boost' : 'model', 0], lora_name: files.turbo, strength_model: 1 }),
+    encoder: step('CLIPLoader', { clip_name: files.encoder, type: 'stable_diffusion', device: 'default' }),
+    vae: step('VAELoader', { vae_name: files.vae }),
+    ...(reference && {
+      reference: step('LoadImage', { image: reference }),
+      // Guidance 1 is the one for Turbo: more would need a second pass at each step.
+      adapter: step('AnimaRefAdapter', {
+        model: ['turbo', 0],
+        vae: ['vae', 0],
+        image: ['reference', 0],
+        lora_name: files.adapter,
+        ref_guidance: 1,
+        correction: 'apg',
+        strength: 1,
+        ref_end: 1,
+        ref_megapixels: 1,
+      }),
+    }),
+    sampling: step('ModelSamplingAuraFlow', { model: [reference ? 'adapter' : 'turbo', 0], shift: 3, sampling: 'flow' }),
+    words: step('CLIPTextEncode', { clip: ['encoder', 0], text: order.prompt }),
+    // Turbo works without a list of what to avoid.
+    nothing: step('ConditioningZeroOut', { conditioning: ['words', 0] }),
+    canvas: step('EmptySD3LatentImage', { ...ANIMA_CANVAS, batch_size: 1 }),
+    drawing: step('KSampler', {
+      model: ['sampling', 0],
+      positive: ['words', 0],
+      negative: ['nothing', 0],
+      latent_image: ['canvas', 0],
+      seed: order.seed,
+      steps: 8,
+      cfg: 1,
+      sampler_name: 'res_multistep',
+      scheduler: 'simple',
+      denoise: 1,
+    }),
+    pixels: step('VAEDecode', { samples: ['drawing', 0], vae: ['vae', 0] }),
+    picture: step('PreviewImage', { images: ['pixels', 0] }),
+  }
+}
+
 export async function drawComfyPicture(
   address: string,
-  order: { prompt: string; /** A PNG of comfyReferenceSize(). */ reference?: Buffer },
+  order: { model: 'qwen' | 'anima'; prompt: string; /** A PNG of comfyReferenceSize(). */ reference?: Buffer },
   /** How often to ask whether it is done. */
   every = 1000,
 ): Promise<Buffer> {
-  const files = await findComfyFiles(address)
+  // Looked for before the avatar is sent.
+  const anima = order.model === 'anima' ? await findAnimaFiles(address, Boolean(order.reference)) : null
+  const qwen = anima ? null : await findComfyFiles(address)
   const reference = order.reference && (await upload(address, order.reference))
-  const seed = Math.floor(Math.random() * 2 ** 48)
-  const recipe = comfyRecipe(files, { prompt: order.prompt, seed, ...(reference && { reference }) })
+  const wanted = { prompt: order.prompt, seed: Math.floor(Math.random() * 2 ** 48), ...(reference && { reference }) }
+  const recipe = anima ? animaRecipe(anima, wanted) : comfyRecipe(qwen!, wanted)
   const id = object(await call(address, '/prompt', { prompt: recipe }))['prompt_id']
   if (typeof id !== 'string') throw new Error('ComfyUI did not accept this picture.')
 
@@ -180,7 +270,7 @@ async function finished(address: string, id: string, every: number): Promise<Obj
   }
   await call(address, '/queue', { delete: [id] }).catch(() => {})
   await call(address, '/interrupt', { prompt_id: id }).catch(() => {})
-  throw new Error('ComfyUI took more than 15 minutes, so the picture was stopped. Check that the int8 files are used and that nothing else fills the graphics card.')
+  throw new Error('ComfyUI took more than 15 minutes, so the picture was stopped. Check that nothing else fills the graphics card and, for Qwen-Image, that the int8 files are used.')
 }
 
 class Stopped extends Error {}

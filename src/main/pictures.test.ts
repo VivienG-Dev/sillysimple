@@ -12,7 +12,7 @@ import type { KeyStore } from './keyStore'
 import { drawPicture, readAccount } from './novelai'
 import { registerPictures, type Pictures } from './pictures'
 import { getSettings } from './settings'
-import { drawComfyPicture, findComfyFiles, readComfyDevice } from './comfyPictures'
+import { drawComfyPicture, findAnimaFiles, findComfyFiles, readComfyDevice } from './comfyPictures'
 import { drawNanoGptPicture, planNanoGptImage, readNanoGptBalance } from './nanogptPictures'
 import { drawOpenRouterPicture, listImageModels, planImage, readImageBudget } from './openrouterPictures'
 
@@ -30,7 +30,7 @@ vi.mock('./characters', () => ({
 vi.mock('./settings', () => ({
   getSettings: vi.fn(),
 }))
-vi.mock('./comfyPictures', async (original) => ({ ...(await original<typeof import('./comfyPictures')>()), drawComfyPicture: vi.fn(), findComfyFiles: vi.fn(), readComfyDevice: vi.fn() }))
+vi.mock('./comfyPictures', async (original) => ({ ...(await original<typeof import('./comfyPictures')>()), drawComfyPicture: vi.fn(), findAnimaFiles: vi.fn(), findComfyFiles: vi.fn(), readComfyDevice: vi.fn() }))
 vi.mock('./nanogptPictures', () => ({ drawNanoGptPicture: vi.fn(), listNanoGptModels: vi.fn(), planNanoGptImage: vi.fn(), readNanoGptBalance: vi.fn() }))
 vi.mock('./openrouterPictures', () => ({ drawOpenRouterPicture: vi.fn(), listImageModels: vi.fn(), planImage: vi.fn(), readImageBudget: vi.fn() }))
 vi.mock('./novelai', () => ({
@@ -214,6 +214,7 @@ describe('pictures of a chat with an avatar', () => {
       drawsFromProse({ ...DEFAULT_SETTINGS.picture, engine, nanogptModel: model, openrouterModel: model })
     expect(reads('novelai')).toBe(false)
     expect(reads('comfyui')).toBe(true)
+    expect(drawsFromProse({ ...DEFAULT_SETTINGS.picture, engine: 'comfyui', comfyStyle: 'anime' })).toBe(false)
     for (const model of ['pony-diffusion-v6', 'cyberrealistic-pony', 'noobai-xl', 'animagine-xl-4', 'circlestone/anima']) expect(reads('nanogpt', model)).toBe(false)
     for (const model of ['vidu-q2-reference', 'bytedance-seed/seedream-4.5', 'qwen-image-3', 'wan-2.2', 'vendor/animate-x']) expect(reads('openrouter', model)).toBe(true)
   })
@@ -238,9 +239,21 @@ describe('pictures of a chat with an avatar', () => {
     const described = await handler(IPC.picturesDescribe)(event, { chatId, messageId: 'reply', requestId: 'describe' })
     expect(described).toMatchObject({ status: 'done', text: expect.stringContaining('Level.') })
     expect(ask.mock.calls[0]![2]).toMatchObject({ maxTokens: 800, messages: [{ content: expect.stringContaining('HEAD: ') }, {}] })
-    expect(drawComfyPicture).toHaveBeenCalledWith('http://192.168.1.20:8188', { prompt: expect.stringContaining('realistic photograph'), reference: Buffer.from('avatar pixels') })
+    expect(drawComfyPicture).toHaveBeenCalledWith('http://192.168.1.20:8188', { model: 'qwen', prompt: expect.stringContaining('realistic photograph'), reference: Buffer.from('avatar pixels') })
     expect(keys.get).not.toHaveBeenCalled()
     expect(db.getMessages(chatId)[0]!.pictures!.at(-1)).toMatchObject({ engine: 'comfyui', model: 'qwen-image-2.1-turbo' })
+
+    // Anime: another model, told who it draws, in keywords.
+    vi.mocked(getSettings).mockResolvedValue({ ...settings, picture: { ...settings.picture, comfyStyle: 'anime' } })
+    ask.mockResolvedValue({ status: 'done', text: 'WHO: 1girl, red hair\nACTION: She opens the window.\nSCENE: upper body, window\nCLOTHES: unknown' })
+    const tags = (await handler(IPC.picturesDescribe)(event, { chatId, messageId: 'reply', requestId: 'describe' })) as { text: string; withCard: boolean }
+    expect(tags).toMatchObject({ status: 'done', text: '1girl, red hair\nShe opens the window.\nupper body, window', withCard: true })
+    const anime = (await handler(IPC.picturesQuote)(event, true)) as { quote: object }
+    expect(anime.quote).toMatchObject({ detail: 'Anima Turbo' })
+    expect(findAnimaFiles).toHaveBeenCalledWith('http://192.168.1.20:8188', true)
+    await handler(IPC.picturesDraw)(event, { chatId, messageId: 'reply', text: tags.text, quote: anime.quote })
+    expect(drawComfyPicture).toHaveBeenLastCalledWith('http://192.168.1.20:8188', { model: 'anima', prompt: expect.stringMatching(/^masterpiece.*solo, 1girl, red hair/), reference: Buffer.from('avatar pixels') })
+    expect(db.getMessages(chatId)[0]!.pictures!.at(-1)).toMatchObject({ engine: 'comfyui', model: 'anima-base-v1.0-turbo' })
   })
 
   it('sends avatar pixels to OpenRouter and persists the image, model and reported cost', async () => {

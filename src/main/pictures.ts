@@ -13,18 +13,20 @@ import {
   picturePrompt,
   pictureRequest,
   readPictureText,
+  readPictureAction,
   readPictureDescription,
   openRouterPicturePrompt,
   comfyPicturePrompt,
+  animaPicturePrompt,
   tagPicturePrompt,
 } from '@core/picture/scenePicture'
 import { activePersona } from '@shared/defaults'
 import { IPC } from '@shared/ipc'
-import { comfyAddress, drawsFromProse, pictureCost, pictureModel, pictureSelection, pictureService, pictureTextMax } from '@shared/providers'
+import { comfyAddress, comfyModel, drawsFromProse, pictureCost, pictureModel, pictureSelection, pictureService, pictureTextMax } from '@shared/providers'
 import type { ChatMessage, ChatPicture, DrawOutcome, PictureAccount, PictureDescription, PictureQuote, PictureQuoteOutcome, PictureSettings, PictureStatus, PictureStyle, WriteCharacterOutcome } from '@shared/types'
 import { getCharacter, portraitFile } from './characters'
 import type { ChatDatabase } from './chatDatabase'
-import { comfyReferenceSize, drawComfyPicture, findComfyFiles, readComfyDevice } from './comfyPictures'
+import { comfyReferenceSize, drawComfyPicture, findAnimaFiles, findComfyFiles, readComfyDevice } from './comfyPictures'
 import type { KeyStore } from './keyStore'
 import { drawNanoGptPicture, listNanoGptModels, planNanoGptImage, readNanoGptBalance } from './nanogptPictures'
 import { drawPicture, readAccount, REFERENCE_SIZE } from './novelai'
@@ -79,7 +81,7 @@ export function registerPictures(
       if (picture.engine === 'off') return { ok: false, error: 'Pictures are turned off in Settings > Pictures.' }
       if (picture.engine === 'comfyui') {
         const address = comfyOf(picture.comfyUrl)
-        const [device] = await Promise.all([readComfyDevice(address), findComfyFiles(address)])
+        const [device] = await Promise.all([readComfyDevice(address), findModel(picture, address, true)])
         return { ok: true, engine: 'comfyui', device }
       }
       const service = pictureService(picture.engine)
@@ -106,8 +108,8 @@ export function registerPictures(
       const common = { selection: pictureSelection(picture), withCard: Boolean(withCard) }
       if (picture.engine === 'comfyui') {
         // Nothing to pay, but better known now than after pressing Draw: does it answer, with the model?
-        await findComfyFiles(comfyOf(picture.comfyUrl))
-        return { ok: true, quote: { ...common, currency: 'none', amount: 0, balance: null, detail: 'Qwen-Image-2.1 Turbo' } }
+        await findModel(picture, comfyOf(picture.comfyUrl), common.withCard)
+        return { ok: true, quote: { ...common, currency: 'none', amount: 0, balance: null, detail: comfyModel(picture).name } }
       }
       const service = pictureService(picture.engine)
       const token = await keys.get(service.keySlot)
@@ -140,7 +142,9 @@ export function registerPictures(
     const persona = activePersona(settings)
     const selection = pictureSelection(settings.picture)
     const prose = drawsFromProse(settings.picture)
-    const detailed = settings.picture.engine === 'comfyui'
+    const local = settings.picture.engine === 'comfyui'
+    const detailed = local && prose
+    const action = local && !prose
     const names = new Map<string, string>()
     for (const { characterId } of chat.members) names.set(characterId, (await getCharacter(characterId))?.name ?? '')
     const nameOf = (message: ChatMessage): string =>
@@ -150,19 +154,23 @@ export function registerPictures(
       messages: pictureRequest({
         name: character.name,
         description: character.description,
-        withCard,
+        // Anima is also told who it draws, starting with 1girl or 1boy: the avatar alone does not always say.
+        withCard: withCard && !action,
         prose,
         detailed,
+        action,
         // Noted after the latest reply: an older message may have been somewhere else, dressed otherwise.
         outfit: last ? chat.outfits?.[character.id] : null,
         place: last ? chat.place : null,
         lines: history.slice(-PICTURE_LINES).map((message) => ({ name: nameOf(message), content: seen(message.content) })),
       }),
-      maxTokens: detailed ? PICTURE_DETAIL_TOKENS : prose ? PICTURE_PROSE_TOKENS : PICTURE_REPLY_TOKENS,
+      maxTokens: detailed ? PICTURE_DETAIL_TOKENS : prose || action ? PICTURE_PROSE_TOKENS : PICTURE_REPLY_TOKENS,
       temperature: PICTURE_TEMPERATURE,
       what: 'what to draw',
     })
-    const text = prose ? readPictureDescription(written.text, withCard, pictureTextMax(settings.picture.engine)) : readPictureText(written.text, character.name, withCard)
+    const text = prose
+      ? readPictureDescription(written.text, withCard, pictureTextMax(settings.picture.engine))
+      : action ? readPictureAction(written.text, character.name) : readPictureText(written.text, character.name, withCard)
     if (written.status === 'done' && !text) {
       return { status: 'error', text: '', withCard, selection, error: 'The model did not manage to say what to draw. Try again, or write it yourself.' }
     }
@@ -197,7 +205,8 @@ export function registerPictures(
       let costUsd: number | undefined
       if (settings.engine === 'comfyui') {
         const reference = card ? comfyReference(card) : undefined
-        bytes = await drawComfyPicture(comfyOf(settings.comfyUrl), { prompt: comfyPicturePrompt(text, Boolean(reference), settings.comfyStyle), ...(reference && { reference }) })
+        const prompt = settings.comfyStyle === 'anime' ? animaPicturePrompt(text) : comfyPicturePrompt(text, Boolean(reference), settings.comfyStyle)
+        bytes = await drawComfyPicture(comfyOf(settings.comfyUrl), { model: comfyModel(settings).key, prompt, ...(reference && { reference }) })
       } else if (settings.engine === 'openrouter') {
         if (!request.quote || request.quote.currency !== 'usd') return fail('Review the OpenRouter price before drawing. Close Draw and open it again.')
         const [plan, balance] = await Promise.all([planImage(settings.openrouterModel, Boolean(card)), readImageBudget(token)])
@@ -326,7 +335,13 @@ function comfyOf(typed: string): string {
   return address
 }
 
-/** The avatar for ComfyUI: only its pixels, in its own shape. The picture that comes back has the same. */
+/** Makes sure ComfyUI has what the rendering in use needs. */
+async function findModel(settings: PictureSettings, address: string, withCard: boolean): Promise<void> {
+  if (comfyModel(settings).key === 'anima') await findAnimaFiles(address, withCard)
+  else await findComfyFiles(address)
+}
+
+/** The avatar for ComfyUI: only its pixels, in its own shape. The picture that Qwen makes of it has the same. */
 function comfyReference(file: string): Buffer {
   const picture = nativeImage.createFromPath(file)
   if (picture.isEmpty()) throw new Error("The character's avatar could not be read. Replace it on their card and try again.")

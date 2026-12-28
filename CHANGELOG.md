@@ -17,8 +17,12 @@ What changes from one version of SillySimple to the next. The installers are on
   the current outfit, pose and scene. Cards without an avatar use their written description.
 - **Your own ComfyUI.** With a good graphics card, pictures of the chat are free: *Settings ›
   Pictures › ComfyUI*, with its address, on this computer or another one at home. The app draws
-  with Qwen-Image-2.1 Turbo from the character's avatar, and says which files are missing. The
-  description is longer there: pose, head, clothes, place, light and camera.
+  from the character's avatar, and says which files are missing. The rendering chooses the model:
+  - *Realistic* and *Like the avatar*: Qwen-Image-2.1 Turbo, with a longer description: pose, head,
+    clothes, place, light and camera.
+  - *Anime*: Anima Turbo, from keywords, with sentences for what the character does in the
+    message. It needs one more node in ComfyUI, *Anima Ref Adapter*, and uses the LoRA
+    *anima-highres-aesthetic-boost* when it is there.
 - **NanoGPT.** One more online service, for the replies (*Settings › Connection › Online service*)
   and for pictures (*Settings › Pictures*), with your own key. Its models come in two lists,
   *Standard* and *Uncensored*, as NanoGPT sorts them itself.

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { Check, ExternalLink, ImageOff, Images, Monitor, Lock, Palette, Camera } from '@lucide/vue'
-import { comfyAddress, paidInDollars, pictureCost, pictureDestination, pictureModel, pictureRates, pictureService } from '@shared/providers'
+import { comfyAddress, comfyModel, paidInDollars, pictureCost, pictureDestination, pictureModel, pictureRates, pictureService } from '@shared/providers'
 import type { KeysStatus, PictureModel, PictureSettings, PictureStatus, PictureStyle, PictureQuote } from '@shared/types'
 
 const settingsStore = useSettingsStore()
@@ -20,6 +20,7 @@ const account = computed(() => status.value?.ok && status.value.engine === 'nove
 /** OpenRouter and NanoGPT: a list of models, a rendering, a price in dollars. */
 const choosesModel = computed(() => paidInDollars(picture.value.engine))
 const local = computed(() => picture.value.engine === 'comfyui')
+const comfy = computed(() => comfyModel(picture.value))
 const device = computed(() => status.value?.ok && status.value.engine === 'comfyui' ? status.value : null)
 const imageModel = computed(() => pictureModel(picture.value))
 const imageModels = computed(() => status.value?.ok && 'models' in status.value ? status.value.models : [])
@@ -105,8 +106,14 @@ const model = computed({ get: () => picture.value.model, set: (value) => void se
 const styles: { value: PictureStyle; label: string }[] = [{ value: 'avatar', label: 'Like the avatar' }, { value: 'realistic', label: 'Realistic' }, { value: 'anime', label: 'Anime' }]
 const style = computed({ 
   get: () => local.value ? picture.value.comfyStyle : picture.value.engine === 'nanogpt' ? picture.value.nanogptStyle : picture.value.openrouterStyle,
-  set: (value) => void settingsStore.update({ picture: local.value ? { comfyStyle: value } : picture.value.engine === 'nanogpt' ? { nanogptStyle: value } : { openrouterStyle: value } }),
- })
+  set: (value) => void chooseStyle(value),
+})
+async function chooseStyle(value: PictureStyle): Promise<void> {
+  const before = comfy.value.key
+  await settingsStore.update({ picture: local.value ? { comfyStyle: value } : picture.value.engine === 'nanogpt' ? { nanogptStyle: value } : { openrouterStyle: value } })
+  // Another model draws: does ComfyUI have it too?
+  if (local.value && comfy.value.key !== before) await check()
+}
 async function chooseModel(event: Event): Promise<void> {
   const id = (event.target as HTMLSelectElement).value
   await settingsStore.update({ picture: picture.value.engine === 'nanogpt' ? { nanogptModel: id } : { openrouterModel: id } })
@@ -170,8 +177,10 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
       <template v-if="picture.engine !== 'off'">
         <div v-if="local" class="details">
           <p class="hint">
-            The app draws with <strong>Qwen-Image-2.1 Turbo</strong>. In ComfyUI, open the template <strong>Qwen Image 2.1 Turbo: Image Edit</strong> once to download its files. If ComfyUI is on another computer, start it with <strong>--listen</strong>, on your home network only: it has no password.
-            <a :href="service.keyUrl" target="_blank" rel="noreferrer">Guide<ExternalLink :size="12" /></a>
+            <template v-if="comfy.key === 'anima'">Anime pictures are drawn with <strong>Anima Turbo</strong>. In ComfyUI, open the template <strong>Anima Base v1</strong> once to download its files, and add the node <strong>Anima Ref Adapter</strong>, which draws from the avatar. For finer details, also put the LoRA <strong>anima-highres-aesthetic-boost</strong> in models/loras: the app uses it when it is there.</template>
+            <template v-else>The app draws with <strong>Qwen-Image-2.1 Turbo</strong>. In ComfyUI, open the template <strong>Qwen Image 2.1 Turbo: Image Edit</strong> once to download its files.</template>
+            If ComfyUI is on another computer, start it with <strong>--listen</strong>, on your home network only: it has no password.
+            <a :href="comfy.guideUrl" target="_blank" rel="noreferrer">Guide<ExternalLink :size="12" /></a>
           </p>
           <div class="address">
             <input v-model="address" class="field mono" type="text" spellcheck="false" aria-label="Address of ComfyUI" placeholder="192.168.1.20:8188" @keydown.enter="checkAddress" />
@@ -203,7 +212,7 @@ onUnmounted(() => { ++checkVersion; ++priceVersion })
 
     <section v-if="local" class="card">
       <div class="setting style-setting">
-        <div class="setting-text"><span class="setting-title">Rendering</span><span class="hint">Qwen is at its best with realistic pictures. The avatar guides the character's features, and the picture has the same shape.</span></div>
+        <div class="setting-text"><span class="setting-title">Rendering</span><span class="hint">Anime is drawn by Anima, from keywords and what the character is doing. The two others are drawn by Qwen, from sentences, in the shape of the avatar.</span></div>
         <SegmentedControl v-model="style" :options="styles" label="Picture rendering" />
       </div>
     </section>

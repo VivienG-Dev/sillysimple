@@ -167,8 +167,16 @@ export const COMFYUI = {
   keySlot: '',
 }
 
-/** The model the app has ComfyUI draw with (see src/main/comfyPictures.ts). */
-export const COMFY_MODEL = 'qwen-image-2.1-turbo'
+/** The models the app has ComfyUI draw with (see src/main/comfyPictures.ts): Anima for anime, Qwen-Image for the rest. */
+const COMFY_MODELS = {
+  qwen: { id: 'qwen-image-2.1-turbo', name: 'Qwen-Image-2.1 Turbo', guideUrl: COMFYUI.keyUrl },
+  anima: { id: 'anima-base-v1.0-turbo', name: 'Anima Turbo', guideUrl: 'https://github.com/ArcAnima/ComfyUI-Anima-Ref-Adapter#quick-start' },
+} as const
+
+export function comfyModel(settings: Pick<PictureSettings, 'comfyStyle'>) {
+  const key = settings.comfyStyle === 'anime' ? 'anima' : 'qwen'
+  return { key, ...COMFY_MODELS[key] } as const
+}
 
 /** The address of ComfyUI as it was typed ("192.168.1.20:8188"), made whole. Null when it is not one. */
 export function comfyAddress(typed: string): string | null {
@@ -196,7 +204,7 @@ const TAG_MODELS = /(?:^|[^a-z])(?:pony|illustrious|noob-?ai|animagine|anima|nov
 
 /** Whether the model in use reads sentences. NovelAI and the models trained on tags are given keywords. */
 export function drawsFromProse(settings: PictureSettings): boolean {
-  if (settings.engine === 'comfyui') return true
+  if (settings.engine === 'comfyui') return comfyModel(settings).key === 'qwen'
   return paidInDollars(settings.engine) && !TAG_MODELS.test(pictureModel(settings))
 }
 
@@ -223,7 +231,7 @@ export function pictureRates(engine: PictureSettings['engine']): string {
 
 /** The model that draws, with the service in use. */
 export function pictureModel(settings: PictureSettings): string {
-  if (settings.engine === 'comfyui') return COMFY_MODEL
+  if (settings.engine === 'comfyui') return comfyModel(settings).id
   if (settings.engine === 'openrouter') return settings.openrouterModel
   return settings.engine === 'nanogpt' ? settings.nanogptModel : settings.model
 }

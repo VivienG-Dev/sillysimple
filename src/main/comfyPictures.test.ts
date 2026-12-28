@@ -3,12 +3,14 @@ import type { AddressInfo } from 'node:net'
 import { afterEach, beforeEach, describe, expect, it } from 'vitest'
 import { comfyAddress, pictureDestination } from '@shared/providers'
 import { DEFAULT_SETTINGS } from '@shared/defaults'
-import { comfyRecipe, comfyReferenceSize, drawComfyPicture, findComfyFiles, readComfyDevice } from './comfyPictures'
+import { animaRecipe, comfyRecipe, comfyReferenceSize, drawComfyPicture, findAnimaFiles, findComfyFiles, readComfyDevice } from './comfyPictures'
 
 const MODEL = 'qwen_image_2.1_turbo_int8_convrot.safetensors'
 const ENCODER = 'qwen3vl_8b_int8_convrot.safetensors'
 const VAE = 'qwen_image_2.1_vae_bf16.safetensors'
 const files = { model: MODEL, encoder: ENCODER, vae: VAE }
+const anima = { model: 'anima-base-v1.0.safetensors', turbo: 'anima-turbo-lora-v0.2.safetensors', encoder: 'qwen_3_06b_base.safetensors', vae: 'qwen_image_vae.safetensors' }
+const ADAPTER = 'anima_ref_adapter_v2_r64.safetensors'
 const done = { status: { status_str: 'success', completed: true, messages: [] }, outputs: { picture: { images: [{ filename: 'a.png', subfolder: '', type: 'temp' }] } } }
 
 describe('ComfyUI', () => {
@@ -16,11 +18,11 @@ describe('ComfyUI', () => {
   let address: string
   let asked: { path: string; body: string }[]
   /** What the server has, and how the picture goes. Changed by each test. */
-  let comfy: { models: string[]; tooOld: boolean; history: (object | null)[]; queued: boolean; refuse: object | null }
+  let comfy: { models: string[]; loras: string[]; adapter: boolean; tooOld: boolean; history: (object | null)[]; queued: boolean; refuse: object | null }
 
   beforeEach(async () => {
     asked = []
-    comfy = { models: ['other.safetensors', `qwen\\${MODEL}`], tooOld: false, history: [null, done], queued: true, refuse: null }
+    comfy = { models: ['other.safetensors', `qwen\\${MODEL}`, anima.model], loras: ['anima-turbo-lora-v0.1.safetensors', anima.turbo], adapter: true, tooOld: false, history: [null, done], queued: true, refuse: null }
     server = createServer((request, response) => {
       const chunks: Buffer[] = []
       request.on('data', (chunk: Buffer) => chunks.push(chunk))
@@ -31,8 +33,10 @@ describe('ComfyUI', () => {
         if (path === '/object_info/TextEncodeQwenImage21') return say(comfy.tooOld ? {} : { TextEncodeQwenImage21: {} })
         // The two ways ComfyUI writes a list of choices.
         if (path === '/object_info/UNETLoader') return say({ UNETLoader: { input: { required: { unet_name: [comfy.models, {}] } } } })
-        if (path === '/object_info/CLIPLoader') return say({ CLIPLoader: { input: { required: { clip_name: ['COMBO', { options: [ENCODER] }] } } } })
-        if (path === '/object_info/VAELoader') return say({ VAELoader: { input: { required: { vae_name: [[VAE]] } } } })
+        if (path === '/object_info/CLIPLoader') return say({ CLIPLoader: { input: { required: { clip_name: ['COMBO', { options: [ENCODER, anima.encoder] }] } } } })
+        if (path === '/object_info/VAELoader') return say({ VAELoader: { input: { required: { vae_name: [[VAE, anima.vae]] } } } })
+        if (path === '/object_info/LoraLoaderModelOnly') return say({ LoraLoaderModelOnly: { input: { required: { lora_name: [comfy.loras, {}] } } } })
+        if (path === '/object_info/AnimaRefAdapter') return say(comfy.adapter ? { AnimaRefAdapter: { input: { required: { lora_name: [[ADAPTER, ...comfy.loras], {}] } } } } : {})
         if (path === '/system_stats') return say({ devices: [{ name: 'cuda:0 NVIDIA GeForce RTX 5070 Ti : cudaMallocAsync' }] })
         if (path === '/upload/image') return say({ name: 'sillysimple-avatar.png', subfolder: '', type: 'input' })
         if (path === '/prompt') return comfy.refuse ? say(comfy.refuse, 400) : say({ prompt_id: 'job', number: 1, node_errors: {} })
@@ -50,7 +54,7 @@ describe('ComfyUI', () => {
   })
   afterEach(() => new Promise((closed) => server.close(closed)))
 
-  const draw = () => drawComfyPicture(address, { prompt: 'A window.', reference: Buffer.from('avatar') }, 1)
+  const draw = () => drawComfyPicture(address, { model: 'qwen', prompt: 'A window.', reference: Buffer.from('avatar') }, 1)
 
   it('draws from the avatar, and waits for the picture', async () => {
     expect((await draw()).toString()).toBe('picture')
@@ -63,7 +67,7 @@ describe('ComfyUI', () => {
   })
 
   it('draws from words alone, upright, when there is no avatar', async () => {
-    await drawComfyPicture(address, { prompt: 'A window.' }, 1)
+    await drawComfyPicture(address, { model: 'qwen', prompt: 'A window.' }, 1)
     expect(asked.some(({ path }) => path === '/upload/image')).toBe(false)
     const recipe = comfyRecipe(files, { prompt: 'A window.', seed: 1 }) as Record<string, { inputs: Record<string, unknown> }>
     expect(recipe['drawing']!.inputs['latent_image']).toEqual(['canvas', 0])
@@ -72,9 +76,40 @@ describe('ComfyUI', () => {
 
   it('only takes from steps that are there', () => {
     for (const reference of [undefined, 'avatar.png']) {
-      const recipe = comfyRecipe(files, { prompt: 'x', seed: 1, reference }) as Record<string, { inputs: Record<string, unknown> }>
-      for (const { inputs } of Object.values(recipe)) for (const input of Object.values(inputs)) if (Array.isArray(input)) expect(recipe).toHaveProperty(String(input[0]))
+      const order = { prompt: 'x', seed: 1, ...(reference && { reference }) }
+      for (const recipe of [comfyRecipe(files, order), animaRecipe({ ...anima, ...(reference && { adapter: ADAPTER }) }, order)] as Record<string, { inputs: Record<string, unknown> }>[]) {
+        for (const { inputs } of Object.values(recipe)) for (const input of Object.values(inputs)) if (Array.isArray(input)) expect(recipe).toHaveProperty(String(input[0]))
+      }
     }
+  })
+
+  it('draws anime with Anima, the adapter between its Turbo LoRA and the rest', async () => {
+    await drawComfyPicture(address, { model: 'anima', prompt: '1girl, window', reference: Buffer.from('avatar') }, 1)
+    const { prompt } = JSON.parse(asked.find(({ path }) => path === '/prompt')!.body)
+    expect(prompt.turbo.inputs).toMatchObject({ model: ['model', 0], lora_name: anima.turbo })
+    expect(prompt.adapter.inputs).toMatchObject({ model: ['turbo', 0], image: ['reference', 0], lora_name: ADAPTER, ref_guidance: 1 })
+    expect(prompt.sampling.inputs.model).toEqual(['adapter', 0])
+    expect(prompt.reference.inputs.image).toBe('sillysimple-avatar.png')
+    expect(prompt.words.inputs.text).toBe('1girl, window')
+  })
+
+  it('only asks for the adapter when there is an avatar', async () => {
+    comfy.adapter = false
+    await expect(findAnimaFiles(address, true)).rejects.toThrow('custom_nodes')
+    expect(await findAnimaFiles(address, false)).toEqual(anima)
+    await drawComfyPicture(address, { model: 'anima', prompt: '1girl, window' }, 1)
+    const { prompt } = JSON.parse(asked.find(({ path }) => path === '/prompt')!.body)
+    expect(prompt).not.toHaveProperty('adapter')
+    expect(prompt.sampling.inputs.model).toEqual(['turbo', 0])
+    // Better with this one, but not needed.
+    comfy.loras.push('anima\\anima-highres-aesthetic-boost.safetensors')
+    const boosted = await findAnimaFiles(address, false)
+    expect(boosted.boost).toBe('anima\\anima-highres-aesthetic-boost.safetensors')
+    const recipe = animaRecipe(boosted, { prompt: 'x', seed: 1 }) as Record<string, { inputs: Record<string, unknown> }>
+    expect(recipe['boost']!.inputs).toMatchObject({ model: ['model', 0], strength_model: 0.7 })
+    expect(recipe['turbo']!.inputs['model']).toEqual(['boost', 0])
+    comfy.loras = []
+    await expect(findAnimaFiles(address, false)).rejects.toThrow(`${anima.turbo} (in models/loras). Its template “Anima Base v1”`)
   })
 
   it('says what is missing, and where it goes', async () => {
